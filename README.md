@@ -21,3 +21,17 @@ lib/             Configuración técnica de clientes externos.
 assets/          Íconos e imágenes del proyecto.
 ```
 
+## 👥 Integrantes del equipo y responsabilidades
+
+| Tarea | Responsable/s | Fecha de inicio | Fecha de finalización | Branch |
+|---|---|---|---|---|
+| Inicialización del proyecto en Expo y modularización | Tadeo Vázquez | 22/8 | 23/8 | vazquezBranch |
+| Crear proyecto en supabase y diseñar las tablas iniciales | Emiliano Garcia y Joel Monzón | 23/8 | 23/8 | --- |
+| Diseño de Splash Screen estatica y dinamica | Tadeo Vázquez | 24/8 | ... | vazquezBranch |
+| Generar formulario de inicio de sesión con botones de inicio rápido | Joel Monzón | 24/9 | ... | monzonBranch |
+| Desarrollar logica de cierre de sesión | Emiliano García | 24/8 | ... | garciaBranch |
+|  |  | - | - | - |
+|  |  | - | - | - |
+
+**Líder del grupo:** *(nombre del líder)*
+
