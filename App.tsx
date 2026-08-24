@@ -1,15 +1,40 @@
 import 'react-native-gesture-handler';
 
+import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import AppSplashScreen from './components/AppSplashScreen';
 import AppNavigation from './navigation';
 
+// Mantiene visible la splash nativa de Expo mientras se monta la aplicación.
+void SplashScreen.preventAutoHideAsync();
+
 export default function App() {
+  // Controla si todavía se muestra la presentación animada del grupo.
+  const [presentacionFinalizada, setPresentacionFinalizada] = useState(false);
+
+  // AppSplashScreen llama esta función cuando termina su temporizador.
+  const finalizarPresentacion = useCallback(() => {
+    setPresentacionFinalizada(true);
+  }, []);
+
+  useEffect(() => {
+    // Oculta la splash nativa para permitir que se vea la splash animada propia.
+    void SplashScreen.hideAsync();
+  }, []);
+
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <AppNavigation />
+      {presentacionFinalizada ? (
+        // Cuando termina la presentación, se muestra la navegación normal.
+        <AppNavigation />
+      ) : (
+        // Mientras tanto, se muestra la splash animada con logo e integrantes.
+        <AppSplashScreen onFinish={finalizarPresentacion} />
+      )}
     </SafeAreaProvider>
   );
 }
