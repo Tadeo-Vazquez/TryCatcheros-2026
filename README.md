@@ -1,7 +1,6 @@
 # TryCatcheros 2026
 <img width="454" height="454" alt="image" src="https://github.com/user-attachments/assets/0bcacdb2-725d-4795-a794-2749c89f00ea" />
 
-https://github.com/
 Aplicación móvil para la gestión de un restaurante. Se desarrolla con React Native, Expo SDK 54, React Navigation y Supabase.
 
 ## Ejecución
