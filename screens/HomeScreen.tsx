@@ -1,13 +1,41 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { signOut } from '../services/auth';
+import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
 
 export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.routeTitle}>Ruta actual: Inicio</Text>
       <Text style={styles.description}>Pantalla principal de la aplicación</Text>
+      
+      <Button 
+        titulo="Cerrar Sesión" 
+        onPress={() => signOut()} 
+        style={{ marginTop: 30, backgroundColor: '#5c4300' }} // Un color distinto para diferenciar
+      />
     </View>
   );
 }
+
+
+
+
+
+
+
+
+
+
+// import { StyleSheet, Text, View } from 'react-native';
+
+// export default function HomeScreen() {
+//   return (
+//     <View style={styles.container}>
+//       <Text style={styles.routeTitle}>Ruta actual: Inicio</Text>
+//       <Text style={styles.description}>Pantalla principal de la aplicación</Text>
+//     </View>
+//   );
+// }
 
 const styles = StyleSheet.create({
   container: {
