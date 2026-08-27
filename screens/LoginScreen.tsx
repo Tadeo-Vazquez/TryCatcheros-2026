@@ -1,51 +1,129 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { AuthStackParamList } from '../navigation/types';
+import { useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/Button';
+import { Input } from '@/components/Input';
+import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
+import LoadingOverlay from '@/components/LoadingOverlay';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
+  //  Estados de memoria
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [cargando, setCargando] = useState(false);
+
+  //  Función de envío
+  const handleLogin = async () => {
+    if (!email || !password) {
+      //NOTA A FUTURO: CAMBIAR A MODAL
+      Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+      return;
+    }
+
+    setCargando(true);
+    try {
+      const { data, error } = await supabase.rpc('iniciar_sesion', {
+        p_email: email,
+        p_password: password,
+      });
+
+      if (error) throw error;
+
+      //NOTA A FUTURO: CAMBIAR A MODAL
+      Alert.alert('¡Bienvenido!', `Has ingresado como ${data[0]?.perfil || 'usuario'}`);
+    } catch (err: any) {
+      
+      //NOTA A FUTURO: CAMBIAR A MODAL
+      Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
+    } finally {
+      setCargando(false);
+    }
+  };
+
+
   return (
     <View style={styles.container}>
-      <Text style={styles.routeTitle}>Ruta actual: Login</Text>
-      <Text style={styles.description}>Pantalla de inicio de sesión</Text>
+      {/* Capa de carga sobre la pantalla */}
+      {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
 
-      <Pressable onPress={() => navigation.navigate('Registro')} style={styles.link}>
-        <Text style={styles.linkText}>Ir a Registro</Text>
-      </Pressable>
+      <Text style={styles.title}>Iniciar Sesión</Text>
+      <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
+
+      {/* Menú acordeón de roles */}
+      <AccesoRapidoAccordion
+        onSelectUser={(emailSel, passSel) => {
+          setEmail(emailSel);
+          setPassword(passSel);
+        }}
+      />
+
+      {/* Formulario */}
+      <View style={styles.form}>
+        <Input
+          etiqueta="Correo electrónico"
+          placeholder="ejemplo@restaurante.com"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+        />
+
+        <Input
+          etiqueta="Contraseña"
+          placeholder="••••••••"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+        />
+
+        <Button titulo="Ingresar" onPress={handleLogin} />
+      </View>
+
+      {/* Enlace hacia Registro */}
+      <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
+        ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    alignItems: 'center',
-    backgroundColor: '#5c4300',
     flex: 1,
+    backgroundColor: '#104F51',
     justifyContent: 'center',
-    padding: 28,
+    padding: 24,
   },
-  routeTitle: {
+  title: {
     color: '#FFF7ED',
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '800',
+    textAlign: 'center',
   },
-  description: {
-    color: '#FFF7ED',
-    fontSize: 17,
-    marginTop: 12,
+  subtitle: {
+    color: '#D9F4E7',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 16,
+    marginTop: 6,
   },
-  link: {
-    backgroundColor: '#F4A261',
-    borderRadius: 8,
-    marginTop: 28,
-    paddingHorizontal: 22,
-    paddingVertical: 14,
+  form: {
+    gap: 16,
+    width: '100%',
   },
   linkText: {
-    color: '#3D1F00',
-    fontSize: 16,
+    color: '#D9F4E7',
+    textAlign: 'center',
+    marginTop: 20,
+    fontSize: 14,
+  },
+  linkHighlight: {
+    color: '#F4A261',
     fontWeight: '700',
   },
 });
