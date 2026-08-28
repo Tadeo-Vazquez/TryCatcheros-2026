@@ -7,6 +7,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppSplashScreen from './components/AppSplashScreen';
 import AppNavigation from './navigation';
+import { AuthProvider } from './context/AuthContext';
+
 
 // Mantiene visible la splash nativa de Expo mientras se monta la aplicación.
 void SplashScreen.preventAutoHideAsync();
@@ -24,8 +26,9 @@ export default function App() {
     // Oculta la splash nativa para permitir que se vea la splash animada propia.
     void SplashScreen.hideAsync();
   }, []);
-
+  
   return (
+    <AuthProvider>
     <SafeAreaProvider>
       <StatusBar style="light" />
       {presentacionFinalizada ? (
@@ -36,5 +39,6 @@ export default function App() {
         <AppSplashScreen onFinish={finalizarPresentacion} />
       )}
     </SafeAreaProvider>
+      </AuthProvider>
   );
 }
