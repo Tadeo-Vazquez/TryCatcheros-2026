@@ -30,5 +30,5 @@ export function getSupabase(): SupabaseClient {
   return clienteSupabase;
 }
 
-console.log('Supabase URL:', supabaseUrl);
+
 

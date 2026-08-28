@@ -8,6 +8,8 @@ import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
 import LoadingOverlay from '@/components/LoadingOverlay';
+import { useAuth } from '@/context/AuthContext';
+import HomeScreen from './HomeScreen';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -17,33 +19,47 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
 
+  //funcion para guardar el usuario de forma global
+  const {guardarUsuario} = useAuth();
+
   //  Función de envío
   const handleLogin = async () => {
-    if (!email || !password) {
-      //NOTA A FUTURO: CAMBIAR A MODAL
-      Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
-      return;
+  if (!email || !password) {
+    Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+    return;
+  }
+
+  setCargando(true);
+  try {
+    const { data, error } = await supabase.rpc('iniciar_sesion', {
+      p_email: email,
+      p_password: password,
+    });
+
+    if (error) throw error;
+
+    // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
+    if (data && data.length > 0) {
+      const usuarioLogueado = data[0];
+      //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
+      guardarUsuario(usuarioLogueado);
+      //REDIRIGIR AL HOME
+      //se redirige al usar la navegación condicional en index.tsx
+      console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+      // CAMBIAR ESTO A MODAL O ELIMINAR
+      Alert.alert(
+        '¡Bienvenido!',
+        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
+      );
     }
-
-    setCargando(true);
-    try {
-      const { data, error } = await supabase.rpc('iniciar_sesion', {
-        p_email: email,
-        p_password: password,
-      });
-
-      if (error) throw error;
-
-      //NOTA A FUTURO: CAMBIAR A MODAL
-      Alert.alert('¡Bienvenido!', `Has ingresado como ${data[0]?.perfil || 'usuario'}`);
-    } catch (err: any) {
-      
-      //NOTA A FUTURO: CAMBIAR A MODAL
-      Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
-    } finally {
-      setCargando(false);
-    }
-  };
+  } catch (err: any) {
+    console.error('❌ Error de login:', err.message);
+    Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
+  } finally {
+    setCargando(false);
+  }
+};
 
 
   return (

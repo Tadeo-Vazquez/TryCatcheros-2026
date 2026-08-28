@@ -1,6 +1,8 @@
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 
 import AuthStack from './AuthStack';
+import { useAuth } from '@/context/AuthContext';
+import AppStack from './AppStack';
 
 const temaAplicacion = {
   ...DefaultTheme,
@@ -8,10 +10,11 @@ const temaAplicacion = {
 };
 
 export default function AppNavigation() {
+  const { usuario } = useAuth();
   return (
     <NavigationContainer theme={temaAplicacion}>
-      {/* TODO: reemplazar por un RootNavigator que observe la sesión real de Supabase. */}
-      <AuthStack />
+      {/* Si hay usuario autenticado entra a la app, si no, va al Login/Registro */}
+      {usuario ? <AppStack /> : <AuthStack />}
     </NavigationContainer>
   );
 }
