@@ -1,7 +1,7 @@
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 
 import AuthStack from './AuthStack';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/lib/context/AuthContext';
 import AppStack from './AppStack';
 
 const temaAplicacion = {
