@@ -1,17 +1,13 @@
 import 'react-native-url-polyfill/auto';
 import 'expo-sqlite/localStorage/install';
 
+
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-declare const process: {
-  env: {
-    EXPO_PUBLIC_SUPABASE_URL?: string;
-    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?: string;
-  };
-};
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
+const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 
 let clienteSupabase: SupabaseClient | undefined;
 
@@ -33,3 +29,6 @@ export function getSupabase(): SupabaseClient {
 
   return clienteSupabase;
 }
+
+
+

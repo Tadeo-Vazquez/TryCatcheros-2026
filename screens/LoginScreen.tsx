@@ -1,120 +1,111 @@
 declare const process: { env: Record<string, string | undefined> };
-
-import { useState } from 'react';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient'; // <-- Sumamos el gradiente
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { AuthStackParamList } from '../navigation/types';
-import { Input } from '../components/Input';
-import { Button } from '../components/Button';
-import LoadingOverlay from '../components/LoadingOverlay';
-import { signIn } from '../services/auth';
+import { useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/Button';
+import { Input } from '@/components/Input';
+import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
+import LoadingOverlay from '@/components/LoadingOverlay';
+import { useAuth } from '@/context/AuthContext';
+import HomeScreen from './HomeScreen';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-const ROLES_PRUEBA = [
-  { label: 'Dueño', email: process.env.EXPO_PUBLIC_DUENO_EMAIL, pass: process.env.EXPO_PUBLIC_DUENO_PASSWORD },
-  { label: 'Supervisor', email: process.env.EXPO_PUBLIC_SUPERVISOR_EMAIL, pass: process.env.EXPO_PUBLIC_SUPERVISOR_PASSWORD },
-  { label: 'Metre', email: process.env.EXPO_PUBLIC_METRE_EMAIL, pass: process.env.EXPO_PUBLIC_METRE_PASSWORD },
-  { label: 'Mozo', email: process.env.EXPO_PUBLIC_MOZO_EMAIL, pass: process.env.EXPO_PUBLIC_MOZO_PASSWORD },
-  { label: 'Cocinero', email: process.env.EXPO_PUBLIC_COCINERO_EMAIL, pass: process.env.EXPO_PUBLIC_COCINERO_PASSWORD },
-  { label: 'Cantinero', email: process.env.EXPO_PUBLIC_CANTINERO_EMAIL, pass: process.env.EXPO_PUBLIC_CANTINERO_PASSWORD },
-  { label: 'Cliente Registrado', email: process.env.EXPO_PUBLIC_CLIENTE_EMAIL, pass: process.env.EXPO_PUBLIC_CLIENTE_PASSWORD },
-  { label: 'Cliente Anónimo', email: process.env.EXPO_PUBLIC_ANONIMO_EMAIL, pass: process.env.EXPO_PUBLIC_ANONIMO_PASSWORD },
-];
-
 export default function LoginScreen({ navigation }: LoginScreenProps) {
+  //  Estados de memoria
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
 
-  const manejarLogin = async () => {
-    if (!email || !password) {
-      Alert.alert('Datos incompletos', 'Por favor ingresá tu correo y contraseña.');
-      return;
-    }
+  //funcion para guardar el usuario de forma global
+  const {guardarUsuario} = useAuth();
 
-    setCargando(true);
-    const { error } = await signIn(email, password);
+  //  Función de envío
+  const handleLogin = async () => {
+  if (!email || !password) {
+    Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+    return;
+  }
+
+  setCargando(true);
+  try {
+    const { data, error } = await supabase.rpc('iniciar_sesion', {
+      p_email: email,
+      p_password: password,
+    });
+
+    if (error) throw error;
+
+    // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
+    if (data && data.length > 0) {
+      const usuarioLogueado = data[0];
+      //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
+      guardarUsuario(usuarioLogueado);
+      //REDIRIGIR AL HOME
+      //se redirige al usar la navegación condicional en index.tsx
+      console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+      // CAMBIAR ESTO A MODAL O ELIMINAR
+      Alert.alert(
+        '¡Bienvenido!',
+        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
+      );
+    }
+  } catch (err: any) {
+    console.error('❌ Error de login:', err.message);
+    Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
+  } finally {
     setCargando(false);
+  }
+};
 
-    if (error) {
-      Alert.alert('Error al iniciar sesión', error.message);
-    }
-  };
-
-  const cargarRolPrueba = (correo?: string, clave?: string) => {
-    if (correo && clave) {
-      setEmail(correo);
-      setPassword(clave);
-    } else {
-      Alert.alert('Atención', 'Asegurate de haber configurado este rol en el archivo .env');
-    }
-  };
 
   return (
-    // Envolvemos toda la pantalla con el mismo gradiente del Splash Screen
-    <LinearGradient
-      colors={['#C27800', '#814c44', '#460000']}
-      end={{ x: 0.5, y: 1 }}
-      start={{ x: 0.5, y: 0 }}
-      style={styles.gradientBackground}
-    >
-      <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        {cargando && <LoadingOverlay mensaje="Iniciando sesión..." />}
+    <View style={styles.container}>
+      {/* Capa de carga sobre la pantalla */}
+      {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
 
-        <View style={styles.header}>
-          <Text style={styles.routeTitle}>TryCatcheros</Text>
-          <Text style={styles.description}>Ingresá tus credenciales para continuar</Text>
-        </View>
+      <Text style={styles.title}>Iniciar Sesión</Text>
+      <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
 
-        <View style={styles.testRolesContainer}>
-          <Text style={styles.testRolesTitle}>Accesos rápidos (Desarrollo):</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.testRolesScroll}>
-            {ROLES_PRUEBA.map((rol) => (
-              <Pressable 
-                key={rol.label} 
-                style={styles.chip} 
-                onPress={() => cargarRolPrueba(rol.email, rol.pass)}
-              >
-                <Text style={styles.chipText}>{rol.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
+      {/* Menú acordeón de roles */}
+      <AccesoRapidoAccordion
+        onSelectUser={(emailSel, passSel) => {
+          setEmail(emailSel);
+          setPassword(passSel);
+        }}
+      />
 
-        <View style={styles.form}>
-          <Input
-            etiqueta="Correo electrónico"
-            placeholder="tu@email.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          <Input
-            etiqueta="Contraseña"
-            placeholder="********"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
-        </View>
-
-        <Button 
-          titulo="Iniciar Sesión" 
-          onPress={manejarLogin} 
-          cargando={cargando}
-          style={{ marginTop: 12 }} 
+      {/* Formulario */}
+      <View style={styles.form}>
+        <Input
+          etiqueta="Correo electrónico"
+          placeholder="ejemplo@restaurante.com"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
         />
 
-        <Pressable onPress={() => navigation.navigate('Registro')} style={styles.link}>
-          <Text style={styles.linkText}>¿No tenés cuenta? Registrate acá</Text>
-        </Pressable>
-      </ScrollView>
-    </LinearGradient>
+        <Input
+          etiqueta="Contraseña"
+          placeholder="••••••••"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+        />
+
+        <Button titulo="Ingresar" onPress={handleLogin} />
+      </View>
+
+      {/* Enlace hacia Registro */}
+      <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
+        ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
+      </Text>
+    </View>
   );
 }
 
@@ -123,254 +114,36 @@ const styles = StyleSheet.create({
     flex: 1, // Hace que el gradiente ocupe toda la pantalla real
   },
   container: {
-    flexGrow: 1,
+    flex: 1,
+    backgroundColor: '#104F51',
     justifyContent: 'center',
-    padding: 28,
+    padding: 24,
   },
-  header: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  routeTitle: {
+  title: {
     color: '#FFF7ED',
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '800',
-  },
-  description: {
-    color: '#D9F4E7', // Actualizado para coincidir con la splash
-    fontSize: 16,
-    marginTop: 8,
     textAlign: 'center',
   },
-  testRolesContainer: {
-    marginBottom: 24,
-  },
-  testRolesTitle: {
-    color: '#D9F4E7', // Actualizado para coincidir con la splash
-    fontSize: 13,
-    marginBottom: 8,
-    fontWeight: '600',
-  },
-  testRolesScroll: {
-    gap: 8,
-    paddingBottom: 4,
-  },
-  chip: {
-    backgroundColor: 'rgba(244, 162, 97, 0.15)', // Tono naranja sutil del proyecto
-    borderColor: '#F4A261', // Naranja/brasa del divider de la splash
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipText: {
-    color: '#FFF7ED',
-    fontSize: 13,
-    fontWeight: '600',
+  subtitle: {
+    color: '#D9F4E7',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 16,
+    marginTop: 6,
   },
   form: {
     gap: 16,
-    marginBottom: 24,
-  },
-  link: {
-    alignItems: 'center',
-    marginTop: 24,
-    padding: 10,
+    width: '100%',
   },
   linkText: {
-    color: '#F4A261', // Naranja/brasa del divider
-    fontSize: 15,
-    fontWeight: '600',
+    color: '#D9F4E7',
+    textAlign: 'center',
+    marginTop: 20,
+    fontSize: 14,
+  },
+  linkHighlight: {
+    color: '#F4A261',
+    fontWeight: '700',
   },
 });
-
-
-
-
-// import { useState } from 'react';
-// import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-// import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-
-// import type { AuthStackParamList } from '../navigation/types';
-
-// // Importamos tus componentes y servicios
-// import { Input } from '../components/Input';
-// import { Button } from '../components/Button';
-// import LoadingOverlay from '../components/LoadingOverlay';
-// import { signIn } from '../services/auth';
-
-// type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
-
-// export default function LoginScreen({ navigation }: LoginScreenProps) {
-//   const [email, setEmail] = useState('');
-//   const [password, setPassword] = useState('');
-//   const [cargando, setCargando] = useState(false);
-
-//   const manejarLogin = async () => {
-//     // Validación para evitar enviar peticiones vacías a Supabase
-//     if (!email || !password) {
-//       Alert.alert('Datos incompletos', 'Por favor ingresá tu correo y contraseña.');
-//       return;
-//     }
-
-//     setCargando(true);
-    
-//     // Llamada real a la base de datos
-//     const { error } = await signIn(email, password);
-    
-//     setCargando(false);
-
-//     if (error) {
-//       Alert.alert('Error al iniciar sesión', error.message);
-//     }
-//     // Si fue exitoso, no hacemos nada más. index.tsx detectará la sesión y cambiará la pantalla.
-//   };
-
-//   return (
-//     <View style={styles.container}>
-      
-//       {cargando && <LoadingOverlay mensaje="Iniciando sesión..." />}
-
-//       <View style={styles.header}>
-//         <Text style={styles.routeTitle}>TryCatcheros</Text>
-//         <Text style={styles.description}>Ingresá tus credenciales para continuar</Text>
-//       </View>
-
-//       <View style={styles.form}>
-//         <Input
-//           etiqueta="Correo electrónico"
-//           placeholder="tu@email.com"
-//           keyboardType="email-address"
-//           autoCapitalize="none"
-//           value={email}
-//           onChangeText={setEmail}
-//         />
-
-//         <Input
-//           etiqueta="Contraseña"
-//           placeholder="********"
-//           secureTextEntry
-//           value={password}
-//           onChangeText={setPassword}
-//         />
-//       </View>
-
-//       <Button 
-//         titulo="Iniciar Sesión" 
-//         onPress={manejarLogin} 
-//         cargando={cargando}
-//         style={{ marginTop: 12 }} 
-//       />
-
-//       <Pressable onPress={() => navigation.navigate('Registro')} style={styles.link}>
-//         <Text style={styles.linkText}>¿No tenés cuenta? Registrate acá</Text>
-//       </Pressable>
-//     </View>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: {
-//     backgroundColor: '#197B7D',
-//     flex: 1,
-//     justifyContent: 'center',
-//     padding: 28,
-//   },
-//   header: {
-//     alignItems: 'center',
-//     marginBottom: 32,
-//   },
-//   routeTitle: {
-//     color: '#FFF7ED',
-//     fontSize: 32,
-//     fontWeight: '800',
-//   },
-//   description: {
-//     color: '#D8E6E4',
-//     fontSize: 16,
-//     marginTop: 8,
-//     textAlign: 'center',
-//   },
-//   form: {
-//     gap: 16,
-//     marginBottom: 24,
-//   },
-//   link: {
-//     alignItems: 'center',
-//     marginTop: 24,
-//     padding: 10,
-//   },
-//   linkText: {
-//     color: '#F4A261',
-//     fontSize: 15,
-//     fontWeight: '600',
-//   },
-// });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-// import { Pressable, StyleSheet, Text, View } from 'react-native';
-
-// import type { AuthStackParamList } from '../navigation/types';
-
-// type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
-
-// export default function LoginScreen({ navigation }: LoginScreenProps) {
-//   return (
-//     <View style={styles.container}>
-//       <Text style={styles.routeTitle}>Ruta actual: Login</Text>
-//       <Text style={styles.description}>Pantalla de inicio de sesión</Text>
-
-//       <Pressable onPress={() => navigation.navigate('Registro')} style={styles.link}>
-//         <Text style={styles.linkText}>Ir a Registro</Text>
-//       </Pressable>
-//     </View>
-//   );
-// }
-
-// const styles = StyleSheet.create({
-//   container: {
-//     alignItems: 'center',
-//     backgroundColor: '#5c4300',
-//     flex: 1,
-//     justifyContent: 'center',
-//     padding: 28,
-//   },
-//   routeTitle: {
-//     color: '#FFF7ED',
-//     fontSize: 30,
-//     fontWeight: '800',
-//   },
-//   description: {
-//     color: '#FFF7ED',
-//     fontSize: 17,
-//     marginTop: 12,
-//   },
-//   link: {
-//     backgroundColor: '#F4A261',
-//     borderRadius: 8,
-//     marginTop: 28,
-//     paddingHorizontal: 22,
-//     paddingVertical: 14,
-//   },
-//   linkText: {
-//     color: '#3D1F00',
-//     fontSize: 16,
-//     fontWeight: '700',
-//   },
-// });
