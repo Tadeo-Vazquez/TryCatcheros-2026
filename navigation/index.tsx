@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import type { Session } from '@supabase/supabase-js';
 import AuthStack from './AuthStack';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/lib/context/AuthContext';
 import AppStack from './AppStack';
 
 const temaAplicacion = {

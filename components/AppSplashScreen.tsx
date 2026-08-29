@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -70,6 +70,11 @@ export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
         style={[styles.logoCentered, { transform: [{ translateY: logoPosition }] }]}
       >
         <Image
+          accessibilityElementsHidden
+          source={require('../assets/images/icon.png')}
+          style={styles.logoSilhouette}
+        />
+        <Image
           accessibilityLabel="Logotipo de TryCatcheros"
           source={require('../assets/images/icon.png')}
           style={styles.logo}
@@ -129,15 +134,9 @@ const styles = StyleSheet.create({
   },
   content: {
     alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 22,
     position: 'absolute',
-    top: 0,
-    bottom:0,
-    left: 0,
-    right: 0,
-    paddingTop:200
-    // marginTop: 22,
-    // width: '100%',
+    top: '50%',
   },
   logoCentered: {
     position: 'absolute',
@@ -145,12 +144,18 @@ const styles = StyleSheet.create({
     right: 0,
     top: '50%',
     alignItems: 'center',
-    marginTop: -130,
+    marginTop: -163,
   },
   logo: {
-    height: 260,
-    width: 260,
-    resizeMode: 'contain' //para que no se deforme la imagen
+    height: 326,
+    width: 326,
+  },
+  logoSilhouette: {
+    height: 330,
+    opacity: 0.62,
+    position: 'absolute',
+    tintColor: '#FFF7ED',
+    width: 330,
   },
   title: {
     color: '#FFF7ED',

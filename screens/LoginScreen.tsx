@@ -1,6 +1,7 @@
 declare const process: { env: Record<string, string | undefined> };
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import type { AuthStackParamList } from '../navigation/types';
 import { useState } from 'react';
@@ -9,7 +10,7 @@ import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
 import LoadingOverlay from '@/components/LoadingOverlay';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/lib/context/AuthContext';
 import HomeScreen from './HomeScreen';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
@@ -64,7 +65,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
 
   return (
-    <View style={styles.container}>
+    <LinearGradient
+      colors={['#C27800', '#814c44', '#460000']}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={styles.container}
+    >
       {/* Capa de carga sobre la pantalla */}
       {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
 
@@ -105,7 +111,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -115,26 +121,26 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#104F51',
     justifyContent: 'center',
     padding: 24,
   },
   title: {
     color: '#FFF7ED',
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '800',
     textAlign: 'center',
+    marginBottom: 8,
   },
   subtitle: {
     color: '#D9F4E7',
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 16,
-    marginTop: 6,
+    marginBottom: 24,
   },
   form: {
     gap: 16,
     width: '100%',
+    marginVertical: 20,
   },
   linkText: {
     color: '#D9F4E7',
