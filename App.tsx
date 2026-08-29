@@ -7,7 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppSplashScreen from './components/AppSplashScreen';
 import AppNavigation from './navigation';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './lib/context/AuthContext';
 
 
 // Mantiene visible la splash nativa de Expo mientras se monta la aplicación.

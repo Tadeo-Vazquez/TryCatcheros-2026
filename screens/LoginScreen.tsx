@@ -8,7 +8,7 @@ import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
 import LoadingOverlay from '@/components/LoadingOverlay';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@/lib/context/AuthContext';
 import HomeScreen from './HomeScreen';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;

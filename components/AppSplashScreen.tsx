@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -69,6 +69,11 @@ export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
       <Animated.View
         style={[styles.logoCentered, { transform: [{ translateY: logoPosition }] }]}
       >
+        <Image
+          accessibilityElementsHidden
+          source={require('../assets/images/icon.png')}
+          style={styles.logoSilhouette}
+        />
         <Image
           accessibilityLabel="Logotipo de TryCatcheros"
           source={require('../assets/images/icon.png')}
@@ -147,6 +152,13 @@ const styles = StyleSheet.create({
   logo: {
     height: 362,
     width: 362,
+  },
+  logoSilhouette: {
+    height: 367,
+    opacity: 0.62,
+    position: 'absolute',
+    tintColor: '#FFF7ED',
+    width: 367,
   },
   title: {
     color: '#FFF7ED',
