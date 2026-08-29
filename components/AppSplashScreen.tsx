@@ -134,12 +134,9 @@ const styles = StyleSheet.create({
   },
   content: {
     alignItems: 'center',
-    left: 0,
     marginTop: 22,
     position: 'absolute',
-    right: 0,
     top: '50%',
-    width: '100%',
   },
   logoCentered: {
     left: 0,
@@ -147,18 +144,18 @@ const styles = StyleSheet.create({
     right: 0,
     top: '50%',
     alignItems: 'center',
-    marginTop: -181,
+    marginTop: -163,
   },
   logo: {
-    height: 362,
-    width: 362,
+    height: 326,
+    width: 326,
   },
   logoSilhouette: {
-    height: 367,
+    height: 330,
     opacity: 0.62,
     position: 'absolute',
     tintColor: '#FFF7ED',
-    width: 367,
+    width: 330,
   },
   title: {
     color: '#FFF7ED',
