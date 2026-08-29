@@ -54,7 +54,7 @@ export default function AccesoRapidoAccordion({onSelectUser}: AccesoRapidoProps)
         style={styles.header}
         onPress={() => toggleAccordion(!abierto)}
       >
-        <Text style={styles.headerText}>⚡ Accesos Rápidos de Prueba</Text>
+        <Text style={styles.headerText}>Accesos Rápidos de Prueba</Text>
         <Text style={styles.headerIcon}>{abierto ? '▲' : '▼'}</Text>
       </TouchableOpacity>
 
