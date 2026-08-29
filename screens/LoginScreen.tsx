@@ -19,20 +19,69 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
 
+  //mensajes de error para formulario
+  const [errorEmail, setErrorEmail] = useState('');
+  const [errorPassword, setErrorPassword] = useState('');
+
+
+  //funcion de validación de datos
+    const validarFormulario = (): boolean => {
+    let esValido = true;
+
+    // Validación de Correo
+    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email.trim()) {
+      setErrorEmail('El correo electrónico es obligatorio.');
+      esValido = false;
+    } else if (!regexEmail.test(email.trim())) {
+      setErrorEmail('Ingresa un correo electrónico válido.');
+      esValido = false;
+    } else {
+      setErrorEmail('');
+    }
+
+    // Validación de Contraseña
+    if (!password) {
+      setErrorPassword('La contraseña es obligatoria.');
+      esValido = false;
+    } else if (password.length < 6) {
+      setErrorPassword('La contraseña debe tener al menos 6 caracteres.');
+      esValido = false;
+    } else {
+      setErrorPassword('');
+    }
+
+    return esValido;
+  };
+
+  //limpieza de errores en tiempo real
+  const handleEmailChange = (texto: string) => {
+  setEmail(texto);
+  if (errorEmail) setErrorEmail('');
+};
+
+const handlePasswordChange = (texto: string) => {
+  setPassword(texto);
+  if (errorPassword) setErrorPassword('');
+};
+
+
   //funcion para guardar el usuario de forma global
   const {guardarUsuario} = useAuth();
 
-  //  Función de envío
+  //  Función de envío (FUNCIÓN PRINCIPAL)
   const handleLogin = async () => {
-  if (!email || !password) {
-    Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+
+  //antes de consultar con la bd, revisamos el formulario
+  if(!validarFormulario()) {
     return;
   }
+  
 
   setCargando(true);
   try {
     const { data, error } = await supabase.rpc('iniciar_sesion', {
-      p_email: email,
+      p_email: email.trim(),
       p_password: password,
     });
 
@@ -46,16 +95,11 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       //REDIRIGIR AL HOME
       //se redirige al usar la navegación condicional en index.tsx
       console.log(' Sesión iniciada con éxito:', usuarioLogueado);
-
-      // CAMBIAR ESTO A MODAL O ELIMINAR
-      Alert.alert(
-        '¡Bienvenido!',
-        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
-      );
+      //AGREGAR MODAL DE EXITO
     }
   } catch (err: any) {
-    console.error('❌ Error de login:', err.message);
-    Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
+    console.error(' Error de login:', err.message);
+    //AGREGAR MODAL DE ERROR
   } finally {
     setCargando(false);
   }
@@ -75,6 +119,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         onSelectUser={(emailSel, passSel) => {
           setEmail(emailSel);
           setPassword(passSel);
+          setErrorEmail('');
+          setErrorPassword('');
         }}
       />
 
@@ -84,17 +130,25 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           etiqueta="Correo electrónico"
           placeholder="ejemplo@restaurante.com"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(texto) => {
+            setEmail(texto);
+            if(errorEmail) setErrorEmail('');
+          }}
           keyboardType="email-address"
           autoCapitalize="none"
+          error={errorEmail}
         />
 
         <Input
           etiqueta="Contraseña"
           placeholder="••••••••"
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(texto) => {
+            setPassword(texto);
+            if(errorPassword) setErrorPassword('');
+          }}
           secureTextEntry
+          error={errorPassword}
         />
 
         <Button titulo="Ingresar" onPress={handleLogin} />
