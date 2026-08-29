@@ -21,7 +21,7 @@ lib/             Configuración técnica de clientes externos.
 assets/          Íconos e imágenes del proyecto.
 ```
 
-## 👥 Integrantes del equipo y responsabilidades
+## Integrantes del equipo y responsabilidades
 
 | Tarea | Responsable/s | Fecha de inicio | Fecha de finalización | Branch |
 |---|---|---|---|---|
