@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import type { AuthStackParamList } from '../navigation/types';
@@ -10,7 +10,7 @@ import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
 import LoadingOverlay from '@/components/LoadingOverlay';
 import { useAuth } from '@/lib/context/AuthContext';
-import HomeScreen from './HomeScreen';
+import { modalService } from '@/services/modal';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -48,11 +48,13 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       //se redirige al usar la navegación condicional en index.tsx
       console.log(' Sesión iniciada con éxito:', usuarioLogueado);
 
-      // CAMBIAR ESTO A MODAL O ELIMINAR
-      Alert.alert(
-        '¡Bienvenido!',
-        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
-      );
+      modalService.show({
+        title: '¡Bienvenido!',
+        message: `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`,
+        confirmText: 'Continuar',
+        showCancel: false,
+        onConfirm: () => undefined,
+      });
     }
   } catch (err: any) {
     console.error('❌ Error de login:', err.message);
