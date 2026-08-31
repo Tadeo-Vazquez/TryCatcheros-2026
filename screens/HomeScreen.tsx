@@ -1,7 +1,7 @@
 import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
-import { loadingService } from '@/services/loading';
+import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -14,13 +14,11 @@ export default function HomeScreen() {
       message: '¿Deseas salir de tu cuenta?',
       confirmText: 'Sí, cerrar sesión',
       cancelText: 'Cancelar',
-      onConfirm: () => {
-        loadingService.show('CERRANDO SESIÓN');
-
-        setTimeout(() => {
+      onConfirm: async () => {
+        await withLoading('CERRANDO SESIÓN', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
           cerrarSesion();
-          loadingService.hide();
-        }, 1000);
+        });
       },
     });
   };
