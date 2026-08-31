@@ -8,9 +8,9 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
-import LoadingOverlay from '@/components/LoadingOverlay';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
+import { loadingService } from '@/services/loading';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -18,7 +18,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   //  Estados de memoria
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [cargando, setCargando] = useState(false);
 
   //funcion para guardar el usuario de forma global
   const {guardarUsuario} = useAuth();
@@ -30,7 +29,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     return;
   }
 
-  setCargando(true);
+  loadingService.show('VERIFICANDO CREDENCIALES');
   try {
     const { data, error } = await supabase.rpc('iniciar_sesion', {
       p_email: email,
@@ -60,7 +59,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     console.error('❌ Error de login:', err.message);
     Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
   } finally {
-    setCargando(false);
+    loadingService.hide();
   }
 };
 
@@ -72,9 +71,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       end={{ x: 0.5, y: 1 }}
       style={styles.container}
     >
-      {/* Capa de carga sobre la pantalla */}
-      {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
-
       <Text style={styles.title}>Iniciar Sesión</Text>
       <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
 

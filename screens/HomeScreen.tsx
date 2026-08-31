@@ -1,6 +1,7 @@
 import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
+import { loadingService } from '@/services/loading';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -14,7 +15,12 @@ export default function HomeScreen() {
       confirmText: 'Sí, cerrar sesión',
       cancelText: 'Cancelar',
       onConfirm: () => {
-        cerrarSesion();
+        loadingService.show('CERRANDO SESIÓN');
+
+        setTimeout(() => {
+          cerrarSesion();
+          loadingService.hide();
+        }, 1000);
       },
     });
   };
