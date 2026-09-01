@@ -1,60 +1,129 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
-// Define las propiedades que puede recibir el indicador de carga.
-// El signo "?" indica que el mensaje es opcional.
 type LoadingOverlayProps = {
   mensaje?: string;
+  visible?: boolean;
 };
 
-// Muestra una capa de espera sobre la pantalla actual.
-// Se utiliza mientras la aplicación realiza una operación que puede tardar,
-// por ejemplo, una consulta o un guardado en Supabase.
-export default function LoadingOverlay({ mensaje = 'Cargando' }: LoadingOverlayProps) {
+export default function LoadingOverlay({
+  mensaje = 'Cargando',
+  visible = true,
+}: LoadingOverlayProps) {
+  const rotation = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(0.92)).current;
+
+  useEffect(() => {
+    if (!visible) {
+      return;
+    }
+
+    const spinAnimation = Animated.loop(
+      Animated.timing(rotation, {
+        toValue: 1,
+        duration: 1400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    );
+
+    const pulseAnimation = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.92,
+          duration: 500,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+
+    spinAnimation.start();
+    pulseAnimation.start();
+
+    return () => {
+      spinAnimation.stop();
+      pulseAnimation.stop();
+    };
+  }, [pulse, rotation, visible]);
+
+  if (!visible) {
+    return null;
+  }
+
+  const spin = rotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
   return (
-    // accessibilityRole permite que los lectores de pantalla identifiquen
-    // este componente como un indicador de progreso.
-    <View accessibilityRole="progressbar" style={styles.overlay}> 
-      <LinearGradient
-        colors={['#C27800', '#814c44', '#460000']}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={styles.overlay}
-        accessibilityRole="progressbar"
-      >
+    <View accessibilityRole="progressbar" style={styles.overlay}>
+      <Animated.View style={[styles.wrapper, { transform: [{ scale: pulse }] }]}>
+        <Animated.View
+          style={[styles.spinner, { transform: [{ rotate: spin }] }]}
+          accessibilityLabel="Cargando"
+        >
+          <View style={styles.spinnerInner} />
+        </Animated.View>
 
-        <View style={styles.panel}>
-          {/* ActivityIndicator muestra la animación visual de espera. */}
-          <ActivityIndicator color="#F4A261" size="large" />
-
-          {/* Se muestra el mensaje recibido o "Cargando" si no se envió ninguno. */}
-          <Text style={styles.text}>{mensaje}</Text>
-        </View>
-      </LinearGradient>
-    </View> 
+        {mensaje ? <Text style={styles.text}>{mensaje}</Text> : null}
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(14, 9, 9, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10000,
+  },
+  wrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
   },
-  panel: {
+  spinner: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 6,
+    borderColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: '#F4A261',
+    borderRightColor: '#D95D39',
+    borderBottomColor: '#F4A261',
+    borderLeftColor: '#D95D39',
+    justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(22, 101, 104, 0.1)',
-    borderColor: '#F4A261',
-    borderRadius: 16,
+    shadowColor: '#F4A261',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.7,
+    shadowRadius: 18,
+    elevation: 10,
+  },
+  spinnerInner: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: '#130A0A',
     borderWidth: 2,
-    paddingHorizontal: 28,
-    paddingVertical: 24,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
   text: {
+    marginTop: 18,
     color: '#FFF7ED',
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 14,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.8,
+    textTransform: 'uppercase',
+    textAlign: 'center',
+    opacity: 0.96,
   },
 });

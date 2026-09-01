@@ -1,22 +1,28 @@
 // import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/context/AuthContext';
-import { AuthStackParamList } from '@/navigation/types';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { modalService } from '@/services/modal';
+import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { signOut } from '../services/auth';
 import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
 
-type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Inicio'>;
+export default function HomeScreen() {
+  const { usuario, cerrarSesion } = useAuth();
 
-export default function HomeScreen({navigation}: any) {
-
-  //invocamos a useAuth para leer los datos de usuario desde la pantalla home
-  const {usuario, cerrarSesion} = useAuth();
-
-  const handleLogout = () => {
-    cerrarSesion();
-    //no hace falta redirigir porque se hace de forma condicional en Index.tsx
+  const handleLogoutRequest = () => {
+    modalService.show({
+      title: 'Cerrar sesión',
+      message: '¿Deseas salir de tu cuenta?',
+      confirmText: 'Sí, cerrar sesión',
+      cancelText: 'Cancelar',
+      onConfirm: async () => {
+        await withLoading('CERRANDO SESIÓN', async () => {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          cerrarSesion();
+        });
+      },
+    });
   };
 
   return (
@@ -28,11 +34,19 @@ export default function HomeScreen({navigation}: any) {
     >
       <View style={styles.card}>
         <Text style={styles.title}>Bienvenido</Text>
+
+        <View style={styles.userBadge}>
+          <Text style={styles.userInitial}>{usuario?.nombre?.charAt(0)?.toUpperCase() || 'U'}</Text>
+        </View>
+
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
-        {/* <Button titulo="Cerrar Sesión" onPress={handleLogout} style={{ marginTop: 24, width: '100%' }} /> */}
-        <Button titulo="Cerrar Sesión" onPress={handleLogout} style={styles.button} />
+        <Button
+          titulo="Cerrar Sesión"
+          onPress={handleLogoutRequest}
+          style={{ marginTop: 24, width: '100%' }}
+        />
       </View>
     </LinearGradient>
   );
@@ -69,7 +83,24 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '800',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 20,
+  },
+  userBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  userInitial: {
+    color: '#FFF7ED',
+    fontSize: 28,
+    fontWeight: '800',
   },
   routeTitle: {
     color: '#FFF7ED',
@@ -81,6 +112,7 @@ const styles = StyleSheet.create({
     color: '#D9F4E7',
     fontSize: 18,
     marginTop: 12,
+    marginBottom: 8,
     textAlign: 'center',
   },
   button: {
