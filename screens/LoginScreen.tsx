@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import type { AuthStackParamList } from '../navigation/types';
@@ -8,9 +8,9 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
-import LoadingOverlay from '@/components/LoadingOverlay';
 import { useAuth } from '@/lib/context/AuthContext';
-import HomeScreen from './HomeScreen';
+import { modalService } from '@/services/modal';
+import { withLoading } from '@/services/loadingHelper';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -18,7 +18,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   //  Estados de memoria
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [cargando, setCargando] = useState(false);
 
   //funcion para guardar el usuario de forma global
   const {guardarUsuario} = useAuth();
@@ -26,39 +25,48 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   //  Función de envío
   const handleLogin = async () => {
   if (!email || !password) {
-    Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+    modalService.show({
+      title: 'Campos incompletos',
+      message: 'Por favor ingresa correo y contraseña.',
+      confirmText: 'Aceptar',
+      showCancel: false,
+      onConfirm: () => undefined,
+    });
     return;
   }
 
-  setCargando(true);
   try {
-    const { data, error } = await supabase.rpc('iniciar_sesion', {
-      p_email: email,
-      p_password: password,
+    await withLoading('VERIFICANDO CREDENCIALES', async () => {
+      const { data, error } = await supabase.rpc('iniciar_sesion', {
+        p_email: email,
+        p_password: password,
+      });
+
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        const usuarioLogueado = data[0];
+        guardarUsuario(usuarioLogueado);
+        console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+        modalService.show({
+          title: '¡Bienvenido!',
+          message: `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`,
+          confirmText: 'Continuar',
+          showCancel: false,
+          onConfirm: () => undefined,
+        });
+      }
     });
-
-    if (error) throw error;
-
-    // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
-    if (data && data.length > 0) {
-      const usuarioLogueado = data[0];
-      //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
-      guardarUsuario(usuarioLogueado);
-      //REDIRIGIR AL HOME
-      //se redirige al usar la navegación condicional en index.tsx
-      console.log(' Sesión iniciada con éxito:', usuarioLogueado);
-
-      // CAMBIAR ESTO A MODAL O ELIMINAR
-      Alert.alert(
-        '¡Bienvenido!',
-        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
-      );
-    }
   } catch (err: any) {
     console.error('❌ Error de login:', err.message);
-    Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
-  } finally {
-    setCargando(false);
+    modalService.show({
+      title: 'Error al iniciar sesión',
+      message: err.message || 'Credenciales incorrectas',
+      confirmText: 'Aceptar',
+      showCancel: false,
+      onConfirm: () => undefined,
+    });
   }
 };
 
@@ -70,9 +78,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       end={{ x: 0.5, y: 1 }}
       style={styles.container}
     >
-      {/* Capa de carga sobre la pantalla */}
-      {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
-
       <Text style={styles.title}>Iniciar Sesión</Text>
       <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
 
