@@ -12,6 +12,8 @@ import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
 import LoadingOverlay from '@/components/LoadingOverlay';
 import { useAuth } from '@/lib/context/AuthContext';
 import HomeScreen from './HomeScreen';
+import QuickAccessButton from '@/components/QuickAccessButton';
+import { red } from 'react-native-reanimated/lib/typescript/Colors';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -26,42 +28,51 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
   //  Función de envío
   const handleLogin = async () => {
-  if (!email || !password) {
-    Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
-    return;
-  }
+    if (!email || !password) {
+      Alert.alert('Campos incompletos', 'Por favor ingresa correo y contraseña.');
+      return;
+    }
 
   setCargando(true);
-  try {
-    const { data, error } = await supabase.rpc('iniciar_sesion', {
-      p_email: email,
-      p_password: password,
-    });
+    try {
+      const { data, error } = await supabase.rpc('iniciar_sesion', {
+        p_email: email,
+        p_password: password,
+      });
 
-    if (error) throw error;
+      if (error) throw error;
 
-    // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
-    if (data && data.length > 0) {
-      const usuarioLogueado = data[0];
-      //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
-      guardarUsuario(usuarioLogueado);
-      //REDIRIGIR AL HOME
-      //se redirige al usar la navegación condicional en index.tsx
-      console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+      // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
+      if (data && data.length > 0) {
+        const usuarioLogueado = data[0];
+        //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
+        guardarUsuario(usuarioLogueado);
+        //REDIRIGIR AL HOME
+        //se redirige al usar la navegación condicional en index.tsx
+        console.log(' Sesión iniciada con éxito:', usuarioLogueado);
 
-      // CAMBIAR ESTO A MODAL O ELIMINAR
-      Alert.alert(
-        '¡Bienvenido!',
-        `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
-      );
+        // CAMBIAR ESTO A MODAL O ELIMINAR
+        Alert.alert(
+          '¡Bienvenido!',
+          `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`
+        );
+      }
+    } catch (err: any) {
+      console.error('❌ Error de login:', err.message);
+      Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
+    } finally {
+      setCargando(false);
     }
-  } catch (err: any) {
-    console.error('❌ Error de login:', err.message);
-    Alert.alert('Error al iniciar sesión', err.message || 'Credenciales incorrectas');
-  } finally {
-    setCargando(false);
-  }
-};
+  };
+
+  const handleSeleccion = (emailSel?: string, passSel?: string) => {
+    if (!emailSel || !passSel) {
+      Alert.alert('Configuración faltante', 'Las variables de entorno de este rol no están definidas.');
+      return;
+    }
+    setEmail(emailSel);
+    setPassword(passSel);
+  };
 
 
   return (
@@ -75,15 +86,15 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
 
       <Text style={styles.title}>Iniciar Sesión</Text>
-      <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
+      {/* <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text> */}
 
       {/* Menú acordeón de roles */}
-      <AccesoRapidoAccordion
+      {/* <AccesoRapidoAccordion
         onSelectUser={(emailSel, passSel) => {
           setEmail(emailSel);
           setPassword(passSel);
-        }}
-      />
+          }}
+          /> */}
 
       {/* Formulario */}
       <View style={styles.form}>
@@ -111,6 +122,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
+      <Text style={styles.subtitle}>Ingresa con un rol de prueba</Text>
+      <QuickAccessButton onSelectRole={handleSeleccion} />
     </LinearGradient>
   );
 }
@@ -126,7 +139,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#FFF7ED',
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: '800',
     textAlign: 'center',
     marginBottom: 8,
@@ -135,7 +148,8 @@ const styles = StyleSheet.create({
     color: '#D9F4E7',
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 24,
+    margin: 24,
+    marginBottom: 10,
   },
   form: {
     gap: 16,
@@ -145,8 +159,8 @@ const styles = StyleSheet.create({
   linkText: {
     color: '#D9F4E7',
     textAlign: 'center',
-    marginTop: 20,
-    fontSize: 14,
+    marginTop: 5,
+    fontSize: 16,
   },
   linkHighlight: {
     color: '#F4A261',

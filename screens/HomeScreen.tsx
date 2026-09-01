@@ -1,4 +1,4 @@
-import { Button } from '@/components/Button';
+// import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/context/AuthContext';
 import { AuthStackParamList } from '@/navigation/types';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -31,7 +31,8 @@ export default function HomeScreen({navigation}: any) {
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
-        <Button titulo="Cerrar Sesión" onPress={handleLogout} style={{ marginTop: 24, width: '100%' }} />
+        {/* <Button titulo="Cerrar Sesión" onPress={handleLogout} style={{ marginTop: 24, width: '100%' }} /> */}
+        <Button titulo="Cerrar Sesión" onPress={handleLogout} style={styles.button} />
       </View>
     </LinearGradient>
   );
@@ -81,5 +82,9 @@ const styles = StyleSheet.create({
     fontSize: 18,
     marginTop: 12,
     textAlign: 'center',
+  },
+  button: {
+    marginTop: 24,
+    width: '100%',
   },
 });
