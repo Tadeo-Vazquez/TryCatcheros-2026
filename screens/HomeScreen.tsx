@@ -1,9 +1,11 @@
-import { Button } from '@/components/Button';
+// import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
+import { signOut } from '../services/auth';
+import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
 
 export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
@@ -49,6 +51,19 @@ export default function HomeScreen() {
     </LinearGradient>
   );
 }
+
+
+
+// import { StyleSheet, Text, View } from 'react-native';
+
+// export default function HomeScreen() {
+//   return (
+//     <View style={styles.container}>
+//       <Text style={styles.routeTitle}>Ruta actual: Inicio</Text>
+//       <Text style={styles.description}>Pantalla principal de la aplicación</Text>
+//     </View>
+//   );
+// }
 
 const styles = StyleSheet.create({
   container: {
@@ -99,5 +114,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 8,
     textAlign: 'center',
+  },
+  button: {
+    marginTop: 24,
+    width: '100%',
   },
 });

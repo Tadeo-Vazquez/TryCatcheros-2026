@@ -1,3 +1,4 @@
+declare const process: { env: Record<string, string | undefined> };
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -79,15 +80,15 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       style={styles.container}
     >
       <Text style={styles.title}>Iniciar Sesión</Text>
-      <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
+      {/* <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text> */}
 
       {/* Menú acordeón de roles */}
-      <AccesoRapidoAccordion
+      {/* <AccesoRapidoAccordion
         onSelectUser={(emailSel, passSel) => {
           setEmail(emailSel);
           setPassword(passSel);
-        }}
-      />
+          }}
+          /> */}
 
       {/* Formulario */}
       <View style={styles.form}>
@@ -115,11 +116,16 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
+      <Text style={styles.subtitle}>Ingresa con un rol de prueba</Text>
+      <QuickAccessButton onSelectRole={handleSeleccion} />
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  gradientBackground: {
+    flex: 1, // Hace que el gradiente ocupe toda la pantalla real
+  },
   container: {
     flex: 1,
     justifyContent: 'center',
@@ -127,7 +133,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#FFF7ED',
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: '800',
     textAlign: 'center',
     marginBottom: 8,
@@ -136,7 +142,8 @@ const styles = StyleSheet.create({
     color: '#D9F4E7',
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 24,
+    margin: 24,
+    marginBottom: 10,
   },
   form: {
     gap: 16,
@@ -146,8 +153,8 @@ const styles = StyleSheet.create({
   linkText: {
     color: '#D9F4E7',
     textAlign: 'center',
-    marginTop: 20,
-    fontSize: 14,
+    marginTop: 5,
+    fontSize: 16,
   },
   linkHighlight: {
     color: '#F4A261',

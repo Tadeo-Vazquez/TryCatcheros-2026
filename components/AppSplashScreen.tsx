@@ -32,7 +32,7 @@ export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
       // Levanta el logo y muestra los datos de la aplicación al mismo tiempo.
       Animated.parallel([
         Animated.timing(logoPosition, {
-          toValue: -178,
+          toValue: -130, //para que no se pegue tanto arriba, le saque algunos px
           duration: 600,
           useNativeDriver: true,
         }),
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
     top: '50%',
   },
   logoCentered: {
-    left: 0,
     position: 'absolute',
+    left: 0,
     right: 0,
     top: '50%',
     alignItems: 'center',
@@ -177,21 +177,24 @@ const styles = StyleSheet.create({
   },
   groupTitle: {
     color: '#FFF7ED',
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     marginBottom: 10,
+    textAlign:'center' //para centrar el texto.
   },
   names: {
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
+    marginTop: 6
   },
   name: {
     color: '#D9F4E7',
-    fontSize: 15,
+    fontSize: 14,
+    textAlign:'center' //para centrar los nombres
   },
   grillLoading: {
     alignItems: 'center',
-    marginTop: 30,
+    marginTop: 20, //Lo achique para tener mas espacio
     width: 260,
   },
   loadingHeader: {
@@ -207,7 +210,7 @@ const styles = StyleSheet.create({
     borderColor: '#F4A261',
     borderRadius: 8,
     borderWidth: 1,
-    height: 14,
+    height: 12, //para estilizar la barra.
     marginTop: 10,
     overflow: 'hidden',
     width: 240,
