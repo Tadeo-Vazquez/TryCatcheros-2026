@@ -1,5 +1,7 @@
+declare const process: { env: Record<string, string | undefined> };
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 
 import type { AuthStackParamList } from '../navigation/types';
 import { useState } from 'react';
@@ -7,9 +9,9 @@ import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
-import LoadingOverlay from '@/components/LoadingOverlay';
-import { useAuth } from '@/context/AuthContext';
-import HomeScreen from './HomeScreen';
+import { useAuth } from '@/lib/context/AuthContext';
+import { modalService } from '@/services/modal';
+import { withLoading } from '@/services/loadingHelper';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -17,7 +19,6 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   //  Estados de memoria
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [cargando, setCargando] = useState(false);
 
   //mensajes de error para formulario
   const [errorEmail, setErrorEmail] = useState('');
@@ -78,44 +79,54 @@ const handlePasswordChange = (texto: string) => {
   }
   
 
-  setCargando(true);
   try {
-    const { data, error } = await supabase.rpc('iniciar_sesion', {
-      p_email: email.trim(),
-      p_password: password,
+    await withLoading('VERIFICANDO CREDENCIALES', async () => {
+      const { data, error } = await supabase.rpc('iniciar_sesion', {
+        p_email: email,
+        p_password: password,
+      });
+
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        const usuarioLogueado = data[0];
+        guardarUsuario(usuarioLogueado);
+        console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+        modalService.show({
+          title: '¡Bienvenido!',
+          message: `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`,
+          confirmText: 'Continuar',
+          showCancel: false,
+          onConfirm: () => undefined,
+        });
+      }
     });
-
-    if (error) throw error;
-
-    // Si data tiene al menos un elemento, el inicio de sesión fue exitoso
-    if (data && data.length > 0) {
-      const usuarioLogueado = data[0];
-      //GUARDAR EL USUARIO EN EL ESTADO GLOBAL
-      guardarUsuario(usuarioLogueado);
-      //REDIRIGIR AL HOME
-      //se redirige al usar la navegación condicional en index.tsx
-      console.log(' Sesión iniciada con éxito:', usuarioLogueado);
-      //AGREGAR MODAL DE EXITO
-    }
   } catch (err: any) {
-    console.error(' Error de login:', err.message);
-    //AGREGAR MODAL DE ERROR
-  } finally {
-    setCargando(false);
+    console.error('❌ Error de login:', err.message);
+    modalService.show({
+      title: 'Error al iniciar sesión',
+      message: err.message || 'Credenciales incorrectas',
+      confirmText: 'Aceptar',
+      showCancel: false,
+      onConfirm: () => undefined,
+    });
   }
 };
 
 
   return (
-    <View style={styles.container}>
-      {/* Capa de carga sobre la pantalla */}
-      {cargando && <LoadingOverlay mensaje="Verificando credenciales..." />}
-
+    <LinearGradient
+      colors={['#C27800', '#814c44', '#460000']}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={styles.container}
+    >
       <Text style={styles.title}>Iniciar Sesión</Text>
-      <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text>
+      {/* <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text> */}
 
       {/* Menú acordeón de roles */}
-      <AccesoRapidoAccordion
+      {/* <AccesoRapidoAccordion
         onSelectUser={(emailSel, passSel) => {
           setEmail(emailSel);
           setPassword(passSel);
@@ -123,6 +134,8 @@ const handlePasswordChange = (texto: string) => {
           setErrorPassword('');
         }}
       />
+          }}
+          /> */}
 
       {/* Formulario */}
       <View style={styles.form}>
@@ -158,39 +171,45 @@ const handlePasswordChange = (texto: string) => {
       <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
-    </View>
+      <Text style={styles.subtitle}>Ingresa con un rol de prueba</Text>
+      <QuickAccessButton onSelectRole={handleSeleccion} />
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
+  gradientBackground: {
+    flex: 1, // Hace que el gradiente ocupe toda la pantalla real
+  },
   container: {
     flex: 1,
-    backgroundColor: '#104F51',
     justifyContent: 'center',
     padding: 24,
   },
   title: {
     color: '#FFF7ED',
-    fontSize: 28,
+    fontSize: 36,
     fontWeight: '800',
     textAlign: 'center',
+    marginBottom: 8,
   },
   subtitle: {
     color: '#D9F4E7',
     fontSize: 14,
     textAlign: 'center',
-    marginBottom: 16,
-    marginTop: 6,
+    margin: 24,
+    marginBottom: 10,
   },
   form: {
     gap: 16,
     width: '100%',
+    marginVertical: 20,
   },
   linkText: {
     color: '#D9F4E7',
     textAlign: 'center',
-    marginTop: 20,
-    fontSize: 14,
+    marginTop: 5,
+    fontSize: 16,
   },
   linkHighlight: {
     color: '#F4A261',

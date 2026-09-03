@@ -6,8 +6,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import AppSplashScreen from './components/AppSplashScreen';
+import AppModal from './components/AppModal';
+import LoadingProvider from './components/LoadingProvider';
 import AppNavigation from './navigation';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './lib/context/AuthContext';
 
 
 // Mantiene visible la splash nativa de Expo mientras se monta la aplicación.
@@ -33,10 +35,18 @@ export default function App() {
       <StatusBar style="light" />
       {presentacionFinalizada ? (
         // Cuando termina la presentación, se muestra la navegación normal.
-        <AppNavigation />
+        <>
+          <AppNavigation />
+          <AppModal />
+          <LoadingProvider />
+        </>
       ) : (
         // Mientras tanto, se muestra la splash animada con logo e integrantes.
-        <AppSplashScreen onFinish={finalizarPresentacion} />
+        <>
+          <AppSplashScreen onFinish={finalizarPresentacion} />
+          <AppModal />
+          <LoadingProvider />
+        </>
       )}
     </SafeAreaProvider>
       </AuthProvider>
