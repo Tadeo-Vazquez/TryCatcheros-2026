@@ -1,8 +1,8 @@
-declare const process: { env: Record<string, string | undefined> };
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons'; // Paquete de iconos integrado en Expo
 
+declare const process: { env: Record<string, string | undefined> };
 // Definimos los nombres válidos para los íconos de Ionicons
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
