@@ -20,21 +20,64 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
+  //mensajes de error para formulario
+  const [errorEmail, setErrorEmail] = useState('');
+  const [errorPassword, setErrorPassword] = useState('');
+
+
+  //funcion de validación de datos
+    const validarFormulario = (): boolean => {
+    let esValido = true;
+
+    // Validación de Correo
+    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!email.trim()) {
+      setErrorEmail('El correo electrónico es obligatorio.');
+      esValido = false;
+    } else if (!regexEmail.test(email.trim())) {
+      setErrorEmail('Ingresa un correo electrónico válido.');
+      esValido = false;
+    } else {
+      setErrorEmail('');
+    }
+
+    // Validación de Contraseña
+    if (!password) {
+      setErrorPassword('La contraseña es obligatoria.');
+      esValido = false;
+    } else if (password.length < 6) {
+      setErrorPassword('La contraseña debe tener al menos 6 caracteres.');
+      esValido = false;
+    } else {
+      setErrorPassword('');
+    }
+
+    return esValido;
+  };
+
+  //limpieza de errores en tiempo real
+  const handleEmailChange = (texto: string) => {
+  setEmail(texto);
+  if (errorEmail) setErrorEmail('');
+};
+
+const handlePasswordChange = (texto: string) => {
+  setPassword(texto);
+  if (errorPassword) setErrorPassword('');
+};
+
+
   //funcion para guardar el usuario de forma global
   const {guardarUsuario} = useAuth();
 
-  //  Función de envío
+  //  Función de envío (FUNCIÓN PRINCIPAL)
   const handleLogin = async () => {
-  if (!email || !password) {
-    modalService.show({
-      title: 'Campos incompletos',
-      message: 'Por favor ingresa correo y contraseña.',
-      confirmText: 'Aceptar',
-      showCancel: false,
-      onConfirm: () => undefined,
-    });
+
+  //antes de consultar con la bd, revisamos el formulario
+  if(!validarFormulario()) {
     return;
   }
+  
 
   try {
     await withLoading('VERIFICANDO CREDENCIALES', async () => {
@@ -87,6 +130,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         onSelectUser={(emailSel, passSel) => {
           setEmail(emailSel);
           setPassword(passSel);
+          setErrorEmail('');
+          setErrorPassword('');
+        }}
+      />
           }}
           /> */}
 
@@ -96,17 +143,25 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           etiqueta="Correo electrónico"
           placeholder="ejemplo@restaurante.com"
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(texto) => {
+            setEmail(texto);
+            if(errorEmail) setErrorEmail('');
+          }}
           keyboardType="email-address"
           autoCapitalize="none"
+          error={errorEmail}
         />
 
         <Input
           etiqueta="Contraseña"
           placeholder="••••••••"
           value={password}
-          onChangeText={setPassword}
+          onChangeText={(texto) => {
+            setPassword(texto);
+            if(errorPassword) setErrorPassword('');
+          }}
           secureTextEntry
+          error={errorPassword}
         />
 
         <Button titulo="Ingresar" onPress={handleLogin} />
