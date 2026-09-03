@@ -72,16 +72,17 @@ export default function LoadingOverlay({
   return (
     <View accessibilityRole="progressbar" style={styles.overlay}>
       <Animated.View style={[styles.wrapper, { transform: [{ scale: pulse }] }]}>
-        <Animated.View
-          style={[styles.spinner, { transform: [{ rotate: spin }] }]}
-          accessibilityLabel="Cargando"
-        >
+        <View style={styles.spinnerContainer}>
+          <Animated.View
+            style={[styles.spinner, { transform: [{ rotate: spin }] }]}
+            accessibilityLabel="Cargando"
+          />
           <Image
             accessibilityLabel="Cargando"
             source={spinnerSource}
             style={styles.spinnerInner}
           />
-        </Animated.View>
+        </View>
 
         {mensaje ? <Text style={styles.text}>{mensaje}</Text> : null}
       </Animated.View>
@@ -101,9 +102,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  spinner: {
+  spinnerContainer: {
     width: 84,
     height: 84,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spinner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: 42,
     borderWidth: 6,
     borderColor: 'rgba(255,255,255,0.08)',
@@ -120,6 +130,7 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   spinnerInner: {
+    position: 'absolute',
     width: 72,
     height: 72,
     borderRadius: 36,
