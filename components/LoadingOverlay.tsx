@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+
+const spinnerSource = require('../assets/images/icon-spinner.png');
+const spinnerUri = spinnerSource?.uri;
+
+if (typeof spinnerUri === 'string') {
+  void Image.prefetch(spinnerUri).catch(() => undefined);
+}
 
 type LoadingOverlayProps = {
   mensaje?: string;
@@ -69,7 +76,11 @@ export default function LoadingOverlay({
           style={[styles.spinner, { transform: [{ rotate: spin }] }]}
           accessibilityLabel="Cargando"
         >
-          <View style={styles.spinnerInner} />
+          <Image
+            accessibilityLabel="Cargando"
+            source={spinnerSource}
+            style={styles.spinnerInner}
+          />
         </Animated.View>
 
         {mensaje ? <Text style={styles.text}>{mensaje}</Text> : null}
@@ -109,12 +120,10 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   spinnerInner: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#130A0A',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.08)',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    resizeMode: 'cover',
   },
   text: {
     marginTop: 18,
