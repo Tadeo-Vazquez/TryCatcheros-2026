@@ -92,7 +92,7 @@ export default function LoadingOverlay({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(14, 9, 9, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
