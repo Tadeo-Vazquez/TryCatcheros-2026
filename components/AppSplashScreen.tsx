@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   },
   name: {
     color: '#D9F4E7',
-    fontSize: 14,
+    fontSize: 17,
     textAlign:'center' //para centrar los nombres
   },
   grillLoading: {
