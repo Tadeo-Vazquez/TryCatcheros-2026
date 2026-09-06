@@ -36,13 +36,14 @@ assets/          Íconos e imágenes del proyecto.
 
 ## Imágenes de la aplicación
 
-# 1. Splash screen estática
+### 1. Splash screen estática
 <img width="303" height="600" alt="image" src="https://github.com/user-attachments/assets/2761a13d-1b1c-43e2-abba-08ba996a00a5" />
 
-# 2. Splash screen dinámica (se muestra tras la estática , animando el logo para que suba y haciendo aparecer los demas datos con barra de carga)
+### 2. Splash screen dinámica 
+#### Se muestra tras la estática , animando el logo para que suba y haciendo aparecer los demas datos con barra de carga
 <img width="310" height="652" alt="image" src="https://github.com/user-attachments/assets/8d59cb8e-ca8b-4c96-bd94-ffc1787fe42e" />
 
-# 3. Formulario de ingreso con botones de acceso rápido
+### 3. Formulario de ingreso con botones de acceso rápido
 <img width="310" height="651" alt="image" src="https://github.com/user-attachments/assets/1967f346-903d-4569-90b0-1871c2c8814f" />
 
 
