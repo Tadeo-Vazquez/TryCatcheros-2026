@@ -24,12 +24,12 @@ assets/          Íconos e imágenes del proyecto.
 
 | Tarea | Responsable/s | Fecha de inicio | Fecha de finalización | Branch | Observaciones |
 |---|---|---|---|---|---|
-| Inicialización del proyecto en Expo y modularización | Tadeo Vázquez | 22/8 | 23/8 | vazquezBranch | Problemas con version de expo para windows con la ofrecida por play store para android. Solucion: Usar version atrasada en ambos
+| Inicialización del proyecto en Expo y modularización | Tadeo Vázquez | 22/8 | 23/8 | vazquezBranch | Problemas con version de expo para windows con la ofrecida por Play Store para android. Solucion: Usar la version atrasada que ofrecía playstore en ambos
 | Crear proyecto en supabase y diseñar las tablas iniciales | Emiliano Garcia y Joel Monzón | 23/8 | 23/8 | --- |
 | Diseño de Splash Screen estatica y dinamica | Tadeo Vázquez | 24/8 | 27/8 | vazquezBranch |
 | Generar formulario de inicio de sesión con botones de inicio rápido | Joel Monzón | 24/9 | 28/9 | monzonBranch |
 | Desarrollar logica de cierre de sesión | Emiliano García | 24/8 | ... | garciaBranch |
-| Actualizar y compatibilizar version de expo con la de expo go de android | Tadeo Vázquez | 5/9 | 6/9 | vazquezBracnh | Se realizaron pequeños cambios de metodos y funciones de expo que cambiaron con la versión |
+| Actualizar y compatibilizar version de expo con la de expo go de android | Tadeo Vázquez | 5/9 | 6/9 | vazquezBracnh | Se actualizó el expo go de la Play Store por lo que se tuvo que hacer esta actualizacion del repositorio de v54 a v57 de expo. Se realizaron pequeños cambios de metodos y funciones de expo que cambiaron con la versión |
 |  |  | - | - | - |
 
 **Líder del grupo:** *Tadeo Vázquez*
