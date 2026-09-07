@@ -12,6 +12,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.trycatcheros.app",
       "adaptiveIcon": {
         "backgroundColor": "#197B7D",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -35,6 +36,11 @@
     ],
     "experiments": {
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "ce5107f2-c577-42be-a6a5-1aacd35f5732"
+      }
     }
   }
 }

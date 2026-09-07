@@ -272,25 +272,6 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
-  const handleBackToLogin = () => {
-    modalService.show({
-      title: 'Volver al inicio',
-      message: '¿Deseas volver a la pantalla de inicio de sesión?',
-      confirmText: 'Sí, volver',
-      cancelText: 'Cancelar',
-      onConfirm: () => navigation.navigate('Login'),
-    });
-  };
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.routeTitle}>Ruta actual: Registro</Text>
-      <Text style={styles.description}>Pantalla de creación de cuenta</Text>
-
-      <Pressable onPress={handleBackToLogin} style={styles.link}>
-        <Text style={styles.linkText}>Volver a Login</Text>
-      </Pressable>
-    </View>
   );
 }
 
