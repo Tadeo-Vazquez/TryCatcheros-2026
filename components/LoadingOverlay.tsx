@@ -1,5 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Image, StyleSheet, Text, View } from 'react-native';
+
+const spinnerSource = require('../assets/images/icon-spinner.png');
+const spinnerUri = spinnerSource?.uri;
+
+if (typeof spinnerUri === 'string') {
+  void Image.prefetch(spinnerUri).catch(() => undefined);
+}
 
 type LoadingOverlayProps = {
   mensaje?: string;
@@ -65,12 +72,17 @@ export default function LoadingOverlay({
   return (
     <View accessibilityRole="progressbar" style={styles.overlay}>
       <Animated.View style={[styles.wrapper, { transform: [{ scale: pulse }] }]}>
-        <Animated.View
-          style={[styles.spinner, { transform: [{ rotate: spin }] }]}
-          accessibilityLabel="Cargando"
-        >
-          <View style={styles.spinnerInner} />
-        </Animated.View>
+        <View style={styles.spinnerContainer}>
+          <Animated.View
+            style={[styles.spinner, { transform: [{ rotate: spin }] }]}
+            accessibilityLabel="Cargando"
+          />
+          <Image
+            accessibilityLabel="Cargando"
+            source={spinnerSource}
+            style={styles.spinnerInner}
+          />
+        </View>
 
         {mensaje ? <Text style={styles.text}>{mensaje}</Text> : null}
       </Animated.View>
@@ -80,7 +92,7 @@ export default function LoadingOverlay({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(14, 9, 9, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -90,9 +102,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  spinner: {
+  spinnerContainer: {
     width: 84,
     height: 84,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spinner: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: 42,
     borderWidth: 6,
     borderColor: 'rgba(255,255,255,0.08)',
@@ -109,12 +130,11 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   spinnerInner: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: '#130A0A',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.08)',
+    position: 'absolute',
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    resizeMode: 'cover',
   },
   text: {
     marginTop: 18,

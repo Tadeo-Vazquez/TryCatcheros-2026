@@ -1,4 +1,3 @@
-declare const process: { env: Record<string, string | undefined> };
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,7 +7,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
-import AccesoRapidoAccordion from '@/components/AccesoRapidoAccordion';
+import QuickAccessButton from '@/components/QuickAccessButton';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
@@ -21,39 +20,14 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
-  //mensajes de error para formulario
-  const [errorEmail, setErrorEmail] = useState('');
-  const [errorPassword, setErrorPassword] = useState('');
+  //funcion para guardar el usuario de forma global
+  const {guardarUsuario} = useAuth();
 
-
-  //funcion de validación de datos
-    const validarFormulario = (): boolean => {
-    let esValido = true;
-
-    // Validación de Correo
-    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email.trim()) {
-      setErrorEmail('El correo electrónico es obligatorio.');
-      esValido = false;
-    } else if (!regexEmail.test(email.trim())) {
-      setErrorEmail('Ingresa un correo electrónico válido.');
-      esValido = false;
-    } else {
-      setErrorEmail('');
+  const handleSeleccion = (emailSeleccionado?: string, passwordSeleccionada?: string) => {
+    if (emailSeleccionado && passwordSeleccionada) {
+      setEmail(emailSeleccionado);
+      setPassword(passwordSeleccionada);
     }
-
-    // Validación de Contraseña
-    if (!password) {
-      setErrorPassword('La contraseña es obligatoria.');
-      esValido = false;
-    } else if (password.length < 6) {
-      setErrorPassword('La contraseña debe tener al menos 6 caracteres.');
-      esValido = false;
-    } else {
-      setErrorPassword('');
-    }
-
-    return esValido;
   };
 
   //limpieza de errores en tiempo real
@@ -81,12 +55,16 @@ const handlePasswordChange = (texto: string) => {
 
   //  Función de envío (FUNCIÓN PRINCIPAL)
   const handleLogin = async () => {
-
-  //antes de consultar con la bd, revisamos el formulario
-  if(!validarFormulario()) {
+  if (!email || !password) {
+    modalService.show({
+      title: 'Campos incompletos',
+      message: 'Por favor ingresa correo y contraseña.',
+      confirmText: 'Aceptar',
+      showCancel: false,
+      onConfirm: () => undefined,
+    });
     return;
   }
-  
 
   try {
     await withLoading('VERIFICANDO CREDENCIALES', async () => {
@@ -134,43 +112,23 @@ const handlePasswordChange = (texto: string) => {
       <Text style={styles.title}>Iniciar Sesión</Text>
       {/* <Text style={styles.subtitle}>Ingresa con tu cuenta o selecciona un rol de prueba</Text> */}
 
-      {/* Menú acordeón de roles */}
-      {/* <AccesoRapidoAccordion
-        onSelectUser={(emailSel, passSel) => {
-          setEmail(emailSel);
-          setPassword(passSel);
-          setErrorEmail('');
-          setErrorPassword('');
-        }}
-      />
-          }}
-          /> */}
-
       {/* Formulario */}
       <View style={styles.form}>
         <Input
           etiqueta="Correo electrónico"
           placeholder="ejemplo@restaurante.com"
           value={email}
-          onChangeText={(texto) => {
-            setEmail(texto);
-            if(errorEmail) setErrorEmail('');
-          }}
+          onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
-          error={errorEmail}
         />
 
         <Input
           etiqueta="Contraseña"
           placeholder="••••••••"
           value={password}
-          onChangeText={(texto) => {
-            setPassword(texto);
-            if(errorPassword) setErrorPassword('');
-          }}
+          onChangeText={setPassword}
           secureTextEntry
-          error={errorPassword}
         />
 
         <Button titulo="Ingresar" onPress={handleLogin} />

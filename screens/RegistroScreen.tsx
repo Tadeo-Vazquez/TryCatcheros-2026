@@ -158,13 +158,35 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
 
       if (error) throw error;
 
-      //PONER MODAL MOSTRANDO REGISTRO EXITOSO Y REDIRECCIÓN AL LOGIN
-      console.log('Inicio de sesión Exitoso', data)
+      modalService.show({
+        title: '¡Registro exitoso!',
+        message: 'Tu cuenta fue creada correctamente. Ahora puedes iniciar sesión.',
+        confirmText: 'Ir al inicio de sesión',
+        showCancel: false,
+        onConfirm: () => navigation.navigate('Login'),
+      });
+      console.log('Registro exitoso', data);
     } catch (err: any) {
-      //MOSTRAR MODAL MOSTRANDO REGISTRO FALLIDO Y VERIFICACIÓN DE LOS CAMPOS
+      modalService.show({
+        title: 'No se pudo completar el registro',
+        message: err.message || 'Verifica los datos ingresados e inténtalo nuevamente.',
+        confirmText: 'Aceptar',
+        showCancel: false,
+        onConfirm: () => undefined,
+      });
     } finally {
       setCargando(false);
     }
+  };
+
+  const handleBackToLogin = () => {
+    modalService.show({
+      title: 'Volver al inicio',
+      message: '¿Deseas volver a la pantalla de inicio de sesión?',
+      confirmText: 'Sí, volver',
+      cancelText: 'Cancelar',
+      onConfirm: () => navigation.navigate('Login'),
+    });
   };
 
   return (
@@ -267,7 +289,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
           <Button titulo="Registrarme" onPress={handleRegistro} style={styles.submitBtn} />
         </View>
 
-        <Text style={styles.linkText} onPress={() => navigation.navigate('Login')}>
+        <Text style={styles.linkText} onPress={handleBackToLogin}>
           ¿Ya tienes cuenta? <Text style={styles.linkHighlight}>Inicia sesión</Text>
         </Text>
       </ScrollView>
