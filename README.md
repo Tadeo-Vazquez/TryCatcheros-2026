@@ -5,9 +5,8 @@ Aplicación móvil para la gestión de un restaurante. Se desarrolla con React N
 
 ## Ejecución
 
-1. Copiar `.env.example` como `.env` y completar las credenciales públicas de Supabase.
-2. Ejecutar `npm install`.
-3. Ejecutar `npx expo start` y abrir el código QR con Expo Go en Android.
+1. Ejecutar `npm install`.
+2. Ejecutar `npx expo start` y abrir el código QR con Expo Go en Android.
 
 ## Estructura
 
@@ -23,15 +22,31 @@ assets/          Íconos e imágenes del proyecto.
 
 ## Integrantes del equipo y responsabilidades
 
-| Tarea | Responsable/s | Fecha de inicio | Fecha de finalización | Branch |
-|---|---|---|---|---|
-| Inicialización del proyecto en Expo y modularización | Tadeo Vázquez | 22/8 | 23/8 | vazquezBranch |
+| Tarea | Responsable/s | Fecha de inicio | Fecha de finalización | Branch | Observaciones |
+|---|---|---|---|---|---|
+| Inicialización del proyecto en Expo y modularización | Tadeo Vázquez | 22/8 | 23/8 | vazquezBranch | Problemas con version de expo para windows con la ofrecida por Play Store para android. Solucion: Usar la version atrasada que ofrecía playstore en ambos
 | Crear proyecto en supabase y diseñar las tablas iniciales | Emiliano Garcia y Joel Monzón | 23/8 | 23/8 | --- |
 | Diseño de Splash Screen estatica y dinamica | Tadeo Vázquez | 24/8 | 27/8 | vazquezBranch |
 | Generar formulario de inicio de sesión con botones de inicio rápido | Joel Monzón | 24/9 | 28/9 | monzonBranch |
 | Desarrollar logica de cierre de sesión | Emiliano García | 24/8 | ... | garciaBranch |
-|  |  | - | - | - |
+| Actualizar y compatibilizar version de expo con la de expo go de android | Tadeo Vázquez | 5/9 | 6/9 | vazquezBracnh | Se actualizó el expo go de la Play Store por lo que se tuvo que hacer esta actualizacion del repositorio de v54 a v57 de expo. Se realizaron pequeños cambios de metodos y funciones de expo que cambiaron con la versión |
 |  |  | - | - | - |
 
-**Líder del grupo:** *(nombre del líder)*
+**Líder del grupo:** *Tadeo Vázquez*
+
+## Imágenes de la aplicación
+
+### 1. Splash screen estática
+<img width="303" height="600" alt="image" src="https://github.com/user-attachments/assets/2761a13d-1b1c-43e2-abba-08ba996a00a5" />
+
+### 2. Splash screen dinámica 
+#### Se muestra tras la estática , animando el logo para que suba y haciendo aparecer los demas datos con barra de carga
+<img width="310" height="652" alt="image" src="https://github.com/user-attachments/assets/8d59cb8e-ca8b-4c96-bd94-ffc1787fe42e" />
+
+### 3. Formulario de ingreso con botones de acceso rápido
+<img width="310" height="651" alt="image" src="https://github.com/user-attachments/assets/1967f346-903d-4569-90b0-1871c2c8814f" />
+
+
+
+
 
