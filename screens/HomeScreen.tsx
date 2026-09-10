@@ -13,6 +13,8 @@ export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const esCantinero = usuario?.perfil?.toLowerCase() === 'cantinero';
+  const esCocinero = usuario?.perfil?.toLowerCase() === 'cocinero';
+
 
   const handleLogoutRequest = () => {
     modalService.show({
@@ -46,11 +48,13 @@ export default function HomeScreen() {
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
-        <Button
-          titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
-          onPress={() => navigation.navigate('CargarProductos')}
-          style={{ marginTop: 24, width: '100%' }}
-        />
+        {(esCocinero || esCantinero) && (
+          <Button
+            titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
+            onPress={() => navigation.navigate('CargarProductos')}
+            style={{ marginTop: 24, width: '100%' }}
+          />
+        )}
 
         <Button
           titulo="Cerrar Sesión"
