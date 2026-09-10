@@ -4,11 +4,15 @@ import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
-import { signOut } from '../services/auth';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
+import type { AppStackParamList } from '../navigation/types';
 
 export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const esCantinero = usuario?.perfil?.toLowerCase() === 'cantinero';
 
   const handleLogoutRequest = () => {
     modalService.show({
@@ -41,6 +45,12 @@ export default function HomeScreen() {
 
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
+
+        <Button
+          titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
+          onPress={() => navigation.navigate('CargarProductos')}
+          style={{ marginTop: 24, width: '100%' }}
+        />
 
         <Button
           titulo="Cerrar Sesión"
