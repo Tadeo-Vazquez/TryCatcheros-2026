@@ -6,8 +6,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { signOut } from '../services/auth';
 import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { AppStackParamList } from '../navigation/types';
 
-export default function HomeScreen() {
+type HomeScreenProps = NativeStackScreenProps<AppStackParamList, 'Inicio'>;
+
+export default function HomeScreen({ navigation }: HomeScreenProps) {
   const { usuario, cerrarSesion } = useAuth();
 
   const handleLogoutRequest = () => {
@@ -41,6 +45,14 @@ export default function HomeScreen() {
 
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
+
+        {(usuario?.perfil === 'dueño' || usuario?.perfil === 'supervisor') && (
+          <Button
+            titulo="Gestionar mesas"
+            onPress={() => navigation.navigate('GestionMesas')}
+            style={{ marginTop: 16, width: '100%' }}
+          />
+        )}
 
         <Button
           titulo="Cerrar Sesión"
