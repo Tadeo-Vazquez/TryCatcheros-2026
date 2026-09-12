@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   Alert,
   Image,
@@ -207,7 +207,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
         p_cuil: cuil.trim(),
         p_email: email.trim(),
         p_password: password,
-        p_perfil: 'cliente',
+        p_perfil: 'cliente_registrado',
         p_foto_url: fotoUrl,
         p_estado_aprobacion: 'pendiente',
       });
