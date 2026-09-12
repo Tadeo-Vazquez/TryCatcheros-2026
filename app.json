@@ -18,7 +18,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.tadeovazquez06.TryCatcheros2026"
     },
     "plugins": [
       [
@@ -38,7 +39,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "ce5107f2-c577-42be-a6a5-1aacd35f5732"
+        "projectId": "f524e734-d639-472a-aa85-f8762980817a"
       }
     }
   }

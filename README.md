@@ -28,9 +28,24 @@ assets/          Íconos e imágenes del proyecto.
 | Crear proyecto en supabase y diseñar las tablas iniciales | Emiliano Garcia y Joel Monzón | 23/8 | 23/8 | --- |
 | Diseño de Splash Screen estatica y dinamica | Tadeo Vázquez | 24/8 | 27/8 | vazquezBranch |
 | Generar formulario de inicio de sesión con botones de inicio rápido | Joel Monzón | 24/9 | 28/9 | monzonBranch |
-| Desarrollar logica de cierre de sesión | Emiliano García | 24/8 | ... | garciaBranch |
-| Actualizar y compatibilizar version de expo con la de expo go de android | Tadeo Vázquez | 5/9 | 6/9 | vazquezBracnh | Se actualizó el expo go de la Play Store por lo que se tuvo que hacer esta actualizacion del repositorio de v54 a v57 de expo. Se realizaron pequeños cambios de metodos y funciones de expo que cambiaron con la versión |
-|  |  | - | - | - |
+| Desarrollar logica de cierre de sesión | Emiliano García | 24/8 | 29/8 | garciaBranch |
+| Actualizar y compatibilizar version de expo con la de expo go de android | Tadeo Vázquez | 5/9 | 6/9 | vazquezBranch | Se actualizó el expo go de la Play Store por lo que se tuvo que hacer esta actualizacion del repositorio de v54 a v57 de expo. Se realizaron pequeños cambios de metodos y funciones de expo que cambiaron con la versión |
+| Diseño preliminar de las primeras pantallas de funcionalidades para usuarios | Sergio Moyano | 6/9 | 9/9 | moyanoBranch | La demora en entregar pantallas y Joe colaboró , lo que dio conflictos en el merge luego. |
+| Desarrollo de la logica y relacion con supabase de la pantalla de agregar empleado | Sergio Moyano | 9/9 | 10/9 | moyanoBranch |  |
+| Desarrollo de la logica y relacion con supabase de la pantalla de agregar comida | Tadeo Vázquez | 9/9 | 10/9 | vazquezBranch |  |
+| Reutilizar logica de la pantalla de agregar comida para la pantalla de agregar bebida | Tadeo Vázquez | 10/9 | 10/9 | vazquezBranch |  |
+| Desarrollo de la logica y relacion con supabase de la pantalla de agregar mesa | Emiliano García | 9/9 | 11/9 | garciaBranch | Problema con libreria response-blob que generaba jpg corruptos. Arreglado usando expo-file-system |
+| Desarrollo de la logica y relacion con supabase de la pantalla de creacion de un cliente registrado | Joel Monzón | 9/9 | 11/9 | monzonBranch | Problemas con librerias deprecadas que quedaron de versiones anteriores de la app |
+| Diseño del home de cada rol | Por definir | ... | ... | ... |  |
+| Crear listado de clientes registrados para dueños o supervisores los administren | Por definir | ... | ... | ... |  |
+| Otorgarles la capacidad de rechazar o aceptar clientes registrados desde el listado a dueños o supervisores | Por definir | ... | ... | ... |  |
+| Agregar posibilidad de acceder a la app como cliente anonimo | Por definir | ... | ... | ... |  |
+| Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Por definir | ... | ... | ... |  |
+
+
+
+
+
 
 **Líder del grupo:** *Tadeo Vázquez*
 

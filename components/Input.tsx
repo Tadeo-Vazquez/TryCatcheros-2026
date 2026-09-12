@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 type InputProps = TextInputProps & {
@@ -12,7 +11,7 @@ export function Input({ etiqueta, error, style, ...props }: InputProps) {
     <View style={styles.container}>
       <Text style={styles.label}>{etiqueta}</Text>
       {/* Cambiamos el color de fondo y de los bordes para que combinen con el Login */}
-      <TextInput placeholderTextColor="#d4a373" style={[styles.input, error && styles.inputError, style]} {...props} />
+      <TextInput placeholderTextColor="#fff7ed94" style={[styles.input, error && styles.inputError, style]} {...props} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -21,7 +20,7 @@ export function Input({ etiqueta, error, style, ...props }: InputProps) {
 const styles = StyleSheet.create({
   container: { gap: 6 },
   error: { color: '#FF4D4D', fontSize: 13 },
-  input: { backgroundColor: '#2E8C8C', borderColor: '#7FD3CD', borderRadius: 10, borderWidth: 1, color: '#FFF7ED', fontSize: 16, minHeight: 50, paddingHorizontal: 14 },
+  input: { backgroundColor: '#120503b6', borderColor: '#B86B5C', borderRadius: 10, borderWidth: 1, color: '#FFF7ED', fontSize: 16, minHeight: 50, paddingHorizontal: 14 },
   inputError: { borderColor: '#FF4D4D', borderWidth: 2 },
   label: { color: '#FFF7ED', fontSize: 15, fontWeight: '600' },
 });
@@ -53,3 +52,4 @@ const styles = StyleSheet.create({
 //   inputError: { borderColor: '#FFD6C9', borderWidth: 2 },
 //   label: { color: '#FFF7ED', fontSize: 15, fontWeight: '600' },
 // });
+

@@ -75,10 +75,23 @@ const handlePasswordChange = (texto: string) => {
 
       if (error) throw error;
 
+      
+
       if (data && data.length > 0) {
         const usuarioLogueado = data[0];
         guardarUsuario(usuarioLogueado);
         console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+        if (usuarioLogueado.perfil === 'cliente' && usuarioLogueado.estado_aprobacion !== 'aprobado') {
+        modalService.show({
+          title: 'Cuenta pendiente',
+          message: 'Tu cuenta está en estado pendiente de aprobación por el supervisor o dueño.',
+          confirmText: 'Entendido',
+          showCancel: false,
+          onConfirm: () => undefined,
+        });
+        return;
+        }
 
         modalService.show({
           title: '¡Bienvenido!',

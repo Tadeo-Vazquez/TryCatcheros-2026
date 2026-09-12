@@ -4,11 +4,20 @@ import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
-import { signOut } from '../services/auth';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
+import type { AppStackParamList } from '../navigation/types';
+
 
 export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const perfil = usuario?.perfil?.toLowerCase() || '';
+  const esAdministrador = perfil === 'dueño' || perfil === 'supervisor' || perfil === 'dueno';
+  const esCantinero = perfil === 'cantinero';
+  const esCocinero = perfil === 'cocinero';
+
 
   const handleLogoutRequest = () => {
     modalService.show({
@@ -42,28 +51,39 @@ export default function HomeScreen() {
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
+        {esAdministrador && (
+          <Button
+            titulo="Gestionar mesas"
+            onPress={() => navigation.navigate('GestionMesas')}
+            style={{ marginTop: 16, width: 100 }}
+          />
+        )}
+        {esAdministrador && (
+          <Button
+            titulo="Agregar empleado"
+            onPress={() => navigation.navigate('AltaEmpleados')}
+            style={{ marginTop: 16, width: '100%' }}
+          />
+        )}
+        {(esCocinero || esCantinero) && (
+          <Button
+            titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
+            onPress={() => navigation.navigate('CargarProductos')}
+            style={{ marginTop: 24, width: '100%' }}
+          />
+        )}
+
         <Button
           titulo="Cerrar Sesión"
           onPress={handleLogoutRequest}
           style={{ marginTop: 24, width: '100%' }}
         />
+
       </View>
     </LinearGradient>
   );
+
 }
-
-
-
-// import { StyleSheet, Text, View } from 'react-native';
-
-// export default function HomeScreen() {
-//   return (
-//     <View style={styles.container}>
-//       <Text style={styles.routeTitle}>Ruta actual: Inicio</Text>
-//       <Text style={styles.description}>Pantalla principal de la aplicación</Text>
-//     </View>
-//   );
-// }
 
 const styles = StyleSheet.create({
   container: {
