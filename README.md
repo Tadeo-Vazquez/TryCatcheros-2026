@@ -59,7 +59,25 @@ assets/          Íconos e imágenes del proyecto.
 <img width="310" height="652" alt="image" src="https://github.com/user-attachments/assets/8d59cb8e-ca8b-4c96-bd94-ffc1787fe42e" />
 
 ### 3. Formulario de ingreso con botones de acceso rápido
-<img width="310" height="651" alt="image" src="https://github.com/user-attachments/assets/1967f346-903d-4569-90b0-1871c2c8814f" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/1ff231fb-99ad-4cdb-8151-90bb3b4eb000" />
+
+### 3. Formulario de registro
+<img width="200" height="556" alt="image" src="https://github.com/user-attachments/assets/a51d0005-6e5e-4386-a9ad-1ba8f127b0dd" />
+<img width="200" height="556" alt="image" src="https://github.com/user-attachments/assets/d94f636d-7fdb-4556-acba-2fff7522e8dd" />
+
+### 4. Gestion de mesas
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/3dc126ff-198e-43d5-a2f7-8823b6bedd93" />
+
+### 5. Alta de empleados
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/2410464c-6261-423b-ab48-9c83e9dbe07a" />
+
+### 6. Carga de bebidas
+<img width="210" height="456" alt="image" src="https://github.com/user-attachments/assets/fbd66a92-f9c7-4231-bdbd-ece40d4442cb" />
+<img width="210" height="456" alt="image" src="https://github.com/user-attachments/assets/122053f9-7c31-4588-a7e0-0fc86d197f82" />
+
+### 7. Carga de comidas
+<img width="610" height="1356" alt="image" src="https://github.com/user-attachments/assets/bc89c547-3f35-4b56-b75f-57c742f4fb20" />
+<img width="610" height="1356" alt="image" src="https://github.com/user-attachments/assets/4fa0ff2b-7b3b-42e2-9f20-2582a771e01c" />
 
 
 
