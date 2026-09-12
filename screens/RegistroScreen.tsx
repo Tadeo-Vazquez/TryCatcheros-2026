@@ -84,6 +84,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     if (!texto.trim()) setErrorNombre('El nombre es obligatorio.');
     else if (texto.trim().length < 2) setErrorNombre('Debe tener al menos 2 letras.');
     else if (texto.trim().length > 20) setErrorNombre('Debe tener un máximo de 20 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorNombre('Solo puede contener letras, espacios, apóstrofes o guiones.');
     else setErrorNombre('');
   };
 
@@ -91,6 +92,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     if (!texto.trim()) setErrorApellido('El apellido es obligatorio.');
     else if (texto.trim().length < 2) setErrorApellido('Debe tener al menos 2 letras.');
     else if (texto.trim().length > 20) setErrorApellido('Debe tener un máximo de 20 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorApellido('Solo puede contener letras, espacios, apóstrofes o guiones.');
     else setErrorApellido('');
   };
 
@@ -101,13 +103,13 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     else setErrorDni('');
   };
 
-  const validarCuil = (texto: string) => {
+  const validarCuil = (texto: string, dniActual = dni) => {
     const valor = texto.trim();
     if (!valor) {
       setErrorCuil('El CUIL es obligatorio.');
     } else if (!/^\d{11}$/.test(valor)) {
       setErrorCuil('El CUIL debe tener exactamente 11 números.');
-    } else if (!esCuilValido(valor, dni)) {
+    } else if (!esCuilValido(valor, dniActual.trim())) {
       setErrorCuil('El CUIL no coincide con el DNI o es inválido.');
     } else {
       setErrorCuil('');
@@ -209,12 +211,15 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
       nombreValido &&
       apellidoValido &&
       nombre.trim().length >= 2 &&
+      nombre.trim().length <= 20 &&
       apellido.trim().length >= 2 &&
+      apellido.trim().length <= 20 &&
       SOLO_NUMEROS.test(dni) &&
       dni.length >= 7 &&
       dni.length <= 8 &&
       SOLO_NUMEROS.test(cuil) &&
       cuil.length === 11 &&
+      esCuilValido(cuil.trim(), dni.trim()) &&
       EMAIL_VALIDO.test(email.trim()) &&
       password.length >= 6 &&
       password === confirmPassword &&
@@ -357,7 +362,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
                 const valor = texto.replace(/\D/g, '');
                 setDni(valor);
                 validarDni(valor);
-                validarCuil(cuil);
+                validarCuil(cuil, valor);
               }}
               keyboardType="numeric"
               maxLength={8}
@@ -474,7 +479,6 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
-    backgroundColor: '#104F51',
   },
   scrollContainer: {
     padding: 24,
@@ -482,13 +486,17 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#FFF7ED',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 4 },
     fontSize: 28,
     fontWeight: '800',
     textAlign: 'center',
     marginTop: 20,
   },
   subtitle: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 4 },
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 20,
@@ -499,14 +507,14 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   scannerBtn: {
-    backgroundColor: '#2E8C8C',
+    backgroundColor: '#D95D39',
     marginBottom: 4,
   },
   photoContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderColor: '#7FD3CD',
+    backgroundColor: 'rgba(70, 0, 0, 0.35)',
+    borderColor: '#D95D39',
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderRadius: 16,
@@ -520,21 +528,21 @@ const styles = StyleSheet.create({
     borderRadius: 70,
     borderWidth: 3,
     borderColor: '#F4A261',
-    backgroundColor: '#2E8C8C',
+    backgroundColor: '#814c44',
     resizeMode: 'cover',
   },
   photoPlaceholder: {
     width: 130,
     height: 130,
     borderRadius: 65,
-    backgroundColor: 'rgba(46, 140, 140, 0.35)',
+    backgroundColor: 'rgba(217, 93, 57, 0.3)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   photoPlaceholderText: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -553,7 +561,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   linkText: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
     textAlign: 'center',
     marginTop: 24,
     fontSize: 14,
@@ -568,7 +576,7 @@ const styles = StyleSheet.create({
   },
   camPermissionContainer: {
     flex: 1,
-    backgroundColor: '#104F51',
+    backgroundColor: '#460000',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
