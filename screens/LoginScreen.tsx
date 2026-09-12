@@ -11,6 +11,7 @@ import QuickAccessButton from '@/components/QuickAccessButton';
 import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
+import QuickAccessButton from '@/components/QuickAccessButton';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -29,7 +30,30 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     }
   };
 
-  //  Función de envío
+  //limpieza de errores en tiempo real
+  const handleEmailChange = (texto: string) => {
+  setEmail(texto);
+  if (errorEmail) setErrorEmail('');
+};
+
+const handlePasswordChange = (texto: string) => {
+  setPassword(texto);
+  if (errorPassword) setErrorPassword('');
+};
+
+
+  //funcion para guardar el usuario de forma global
+  const {guardarUsuario} = useAuth();
+
+  //  Función para seleccionar rol de prueba
+  const handleSeleccion = (emailSel?: string, passSel?: string) => {
+    setEmail(emailSel || '');
+    setPassword(passSel || '');
+    setErrorEmail('');
+    setErrorPassword('');
+  };
+
+  //  Función de envío (FUNCIÓN PRINCIPAL)
   const handleLogin = async () => {
   if (!email || !password) {
     modalService.show({
