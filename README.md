@@ -76,8 +76,8 @@ assets/          Íconos e imágenes del proyecto.
 <img width="210" height="456" alt="image" src="https://github.com/user-attachments/assets/122053f9-7c31-4588-a7e0-0fc86d197f82" />
 
 ### 7. Carga de comidas
-<img width="610" height="1356" alt="image" src="https://github.com/user-attachments/assets/bc89c547-3f35-4b56-b75f-57c742f4fb20" />
-<img width="610" height="1356" alt="image" src="https://github.com/user-attachments/assets/4fa0ff2b-7b3b-42e2-9f20-2582a771e01c" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/bc89c547-3f35-4b56-b75f-57c742f4fb20" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/4fa0ff2b-7b3b-42e2-9f20-2582a771e01c" />
 
 
 
