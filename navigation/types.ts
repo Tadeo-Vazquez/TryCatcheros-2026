@@ -7,4 +7,6 @@ export type AuthStackParamList = {
 export type AppStackParamList = {
   Inicio: undefined;
   GestionMesas: undefined;
+  AltaEmpleados: undefined;
+  CargarProductos: undefined;
 };

@@ -4,15 +4,19 @@ import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
-import { signOut } from '../services/auth';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AppStackParamList } from '../navigation/types';
 
 type HomeScreenProps = NativeStackScreenProps<AppStackParamList, 'Inicio'>;
 
 export default function HomeScreen({ navigation }: HomeScreenProps) {
   const { usuario, cerrarSesion } = useAuth();
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const esCantinero = usuario?.perfil?.toLowerCase() === 'cantinero';
+  const esCocinero = usuario?.perfil?.toLowerCase() === 'cocinero';
+
 
   const handleLogoutRequest = () => {
     modalService.show({
@@ -51,6 +55,11 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
             titulo="Gestionar mesas"
             onPress={() => navigation.navigate('GestionMesas')}
             style={{ marginTop: 16, width: '100%' }}
+        {(esCocinero || esCantinero) && (
+          <Button
+            titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
+            onPress={() => navigation.navigate('CargarProductos')}
+            style={{ marginTop: 24, width: '100%' }}
           />
         )}
 
