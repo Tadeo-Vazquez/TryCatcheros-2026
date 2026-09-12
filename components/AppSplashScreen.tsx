@@ -18,10 +18,10 @@ type AppSplashScreenProps = {
 export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
   // Mantiene el logo centrado al principio y luego lo desplaza hacia arriba.
   const logoPosition = useRef(new Animated.Value(0)).current;
-
+  
   // Controla la aparición de los datos del grupo después de mover el logo.
   const datosOpacity = useRef(new Animated.Value(0)).current;
-
+  
   // Representa el avance de las brasas mientras se prepara la aplicación.
   const carga = useRef(new Animated.Value(0)).current;
 
