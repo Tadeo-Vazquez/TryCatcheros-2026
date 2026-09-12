@@ -13,8 +13,10 @@ import type { AppStackParamList } from '../navigation/types';
 export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
-  const esCantinero = usuario?.perfil?.toLowerCase() === 'cantinero';
-  const esCocinero = usuario?.perfil?.toLowerCase() === 'cocinero';
+  const perfil = usuario?.perfil?.toLowerCase() || '';
+  const esAdministrador = perfil === 'dueño' || perfil === 'supervisor' || perfil === 'dueno';
+  const esCantinero = perfil === 'cantinero';
+  const esCocinero = perfil === 'cocinero';
 
 
   const handleLogoutRequest = () => {
@@ -49,13 +51,20 @@ export default function HomeScreen() {
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
-        {(usuario?.perfil.toLowerCase() === 'dueño' || usuario?.perfil.toLowerCase() === 'supervisor') && (
+        {esAdministrador && (
           <Button
             titulo="Gestionar mesas"
             onPress={() => navigation.navigate('GestionMesas')}
             style={{ marginTop: 16, width: 100 }}
           />
-        )}  
+        )}
+        {esAdministrador && (
+          <Button
+            titulo="Agregar empleado"
+            onPress={() => navigation.navigate('AltaEmpleados')}
+            style={{ marginTop: 16, width: '100%' }}
+          />
+        )}
         {(esCocinero || esCantinero) && (
           <Button
             titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
