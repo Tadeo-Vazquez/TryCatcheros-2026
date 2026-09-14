@@ -29,7 +29,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     }
   };
 
-  //  Función de envío
+
+
+  //  Función de envío (FUNCIÓN PRINCIPAL)
   const handleLogin = async () => {
   if (!email || !password) {
     modalService.show({

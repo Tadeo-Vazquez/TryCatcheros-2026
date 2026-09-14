@@ -18,10 +18,10 @@ type AppSplashScreenProps = {
 export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
   // Mantiene el logo centrado al principio y luego lo desplaza hacia arriba.
   const logoPosition = useRef(new Animated.Value(0)).current;
-
+  
   // Controla la aparición de los datos del grupo después de mover el logo.
   const datosOpacity = useRef(new Animated.Value(0)).current;
-
+  
   // Representa el avance de las brasas mientras se prepara la aplicación.
   const carga = useRef(new Animated.Value(0)).current;
 
@@ -32,7 +32,7 @@ export default function AppSplashScreen({ onFinish }: AppSplashScreenProps) {
       // Levanta el logo y muestra los datos de la aplicación al mismo tiempo.
       Animated.parallel([
         Animated.timing(logoPosition, {
-          toValue: -130, //para que no se pegue tanto arriba, le saque algunos px
+          toValue: -170, //para que no se pegue tanto arriba, le saque algunos px
           duration: 600,
           useNativeDriver: true,
         }),
@@ -147,15 +147,15 @@ const styles = StyleSheet.create({
     marginTop: -163,
   },
   logo: {
-    height: 326,
-    width: 326,
+    height: 336,
+    width: 336,
   },
   logoSilhouette: {
-    height: 330,
+    height: 340,
     opacity: 0.62,
     position: 'absolute',
     tintColor: '#FFF7ED',
-    width: 330,
+    width: 340,
   },
   title: {
     color: '#FFF7ED',
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   },
   groupTitle: {
     color: '#FFF7ED',
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '700',
     marginBottom: 10,
     textAlign:'center' //para centrar el texto.
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   },
   name: {
     color: '#D9F4E7',
-    fontSize: 17,
+    fontSize: 22,
     textAlign:'center' //para centrar los nombres
   },
   grillLoading: {

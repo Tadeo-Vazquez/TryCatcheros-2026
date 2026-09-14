@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient'; // <-- 1. Importación agregada
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { AuthStackParamList } from '../navigation/types';
@@ -24,6 +25,31 @@ import { subirFotoPerfil } from '@/services/uploadImage';
 import type { DatosDni } from '@/utils/validations';
 
 type RegistroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Registro'>;
+
+const NOMBRE_VALIDO = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/;
+const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SOLO_NUMEROS = /^\d+$/; // <-- Definido globalmente
+const CUIL_PREFIJOS_VALIDOS = new Set(['20', '23', '24', '27']);
+
+function esCuilValido(cuil: string, dni: string) {
+  if (!/^\d{11}$/.test(cuil) || !CUIL_PREFIJOS_VALIDOS.has(cuil.slice(0, 2))) {
+    return false;
+  }
+
+  const dniEsperado = dni.padStart(8, '0');
+  if (cuil.slice(2, 10) !== dniEsperado) {
+    return false;
+  }
+
+  const suma = cuil
+    .slice(0, 10)
+    .split('')
+    .reduce((total, digito, indice) => total + Number(digito) * [5, 4, 3, 2, 7, 6, 5, 4, 3, 2][indice], 0);
+  const resto = 11 - (suma % 11);
+  const digitoVerificador = resto === 11 ? 0 : resto;
+
+  return digitoVerificador === Number(cuil[10]);
+}
 
 export default function RegistroScreen({ navigation }: RegistroScreenProps) {
   // Estados de los campos
@@ -58,6 +84,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     if (!texto.trim()) setErrorNombre('El nombre es obligatorio.');
     else if (texto.trim().length < 2) setErrorNombre('Debe tener al menos 2 letras.');
     else if (texto.trim().length > 20) setErrorNombre('Debe tener un máximo de 20 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorNombre('Solo puede contener letras, espacios, apóstrofes o guiones.');
     else setErrorNombre('');
   };
 
@@ -65,29 +92,33 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     if (!texto.trim()) setErrorApellido('El apellido es obligatorio.');
     else if (texto.trim().length < 2) setErrorApellido('Debe tener al menos 2 letras.');
     else if (texto.trim().length > 20) setErrorApellido('Debe tener un máximo de 20 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorApellido('Solo puede contener letras, espacios, apóstrofes o guiones.');
     else setErrorApellido('');
   };
 
   const validarDni = (texto: string) => {
-    const soloNumeros = /^\d+$/;
     if (!texto.trim()) setErrorDni('El DNI es obligatorio.');
-    else if (!soloNumeros.test(texto) || texto.length < 7 || texto.length > 8)
+    else if (!SOLO_NUMEROS.test(texto) || texto.length < 7 || texto.length > 8)
       setErrorDni('El DNI debe tener entre 7 y 8 números.');
     else setErrorDni('');
   };
 
-  const validarCuil = (texto: string) => {
-    const soloNumeros = /^\d+$/;
-    if (!texto.trim()) setErrorCuil('El CUIL es obligatorio.');
-    else if (!soloNumeros.test(texto) || texto.length !== 11)
+  const validarCuil = (texto: string, dniActual = dni) => {
+    const valor = texto.trim();
+    if (!valor) {
+      setErrorCuil('El CUIL es obligatorio.');
+    } else if (!/^\d{11}$/.test(valor)) {
       setErrorCuil('El CUIL debe tener exactamente 11 números.');
-    else setErrorCuil('');
+    } else if (!esCuilValido(valor, dniActual.trim())) {
+      setErrorCuil('El CUIL no coincide con el DNI o es inválido.');
+    } else {
+      setErrorCuil('');
+    }
   };
 
   const validarEmail = (texto: string) => {
-    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!texto.trim()) setErrorEmail('El correo es obligatorio.');
-    else if (!regexEmail.test(texto.trim())) setErrorEmail('Ingresa un correo válido.');
+    else if (!EMAIL_VALIDO.test(texto.trim())) setErrorEmail('Ingresa un correo válido.');
     else setErrorEmail('');
   };
 
@@ -172,24 +203,36 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     validarConfirmPassword(confirmPassword);
     const fotoValida = validarFoto(fotoBase64);
 
-    const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const soloNumeros = /^\d+$/;
+    const nombreValido = NOMBRE_VALIDO.test(nombre.trim());
+    const apellidoValido = NOMBRE_VALIDO.test(apellido.trim());
 
+    // 2. Se corrigen las referencias a las regex guardadas al inicio
     const formularioValido =
+      nombreValido &&
+      apellidoValido &&
       nombre.trim().length >= 2 &&
+      nombre.trim().length <= 20 &&
       apellido.trim().length >= 2 &&
-      soloNumeros.test(dni) &&
+      apellido.trim().length <= 20 &&
+      SOLO_NUMEROS.test(dni) &&
       dni.length >= 7 &&
       dni.length <= 8 &&
-      soloNumeros.test(cuil) &&
+      SOLO_NUMEROS.test(cuil) &&
       cuil.length === 11 &&
-      regexEmail.test(email.trim()) &&
+      esCuilValido(cuil.trim(), dni.trim()) &&
+      EMAIL_VALIDO.test(email.trim()) &&
       password.length >= 6 &&
       password === confirmPassword &&
       fotoValida;
 
     if (!formularioValido) {
-      Alert.alert('Formulario inválido', 'Revisa los campos marcados en rojo antes de continuar.');
+      modalService.show({
+        title: 'Formulario inválido',
+        message: 'Revisa los campos marcados antes de continuar.',
+        confirmText: 'Aceptar',
+        showCancel: false,
+        onConfirm: () => undefined,
+      });
       return;
     }
 
@@ -246,187 +289,196 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <LinearGradient
+      colors={['#C27800', '#814c44', '#460000']}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
       style={styles.flex}
     >
-      {cargando && <LoadingOverlay mensaje="Creando tu cuenta..." />}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.flex}
+      >
+        {cargando && <LoadingOverlay mensaje="Creando tu cuenta..." />}
 
-      <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Crear Cuenta</Text>
-        <Text style={styles.subtitle}>Completa tus datos para registrarte en el sistema</Text>
+        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+          <Text style={styles.title}>Crear Cuenta</Text>
+          <Text style={styles.subtitle}>Completa tus datos para registrarte en el sistema</Text>
 
-        <View style={styles.form}>
-          {/* Botón Escáner DNI */}
-          <Button
-            titulo="Escanear DNI"
-            onPress={() => setMostrarEscaner(true)}
-            style={styles.scannerBtn}
-          />
-
-          {/* Contenedor Individual y Centrado de la Foto */}
-          <View style={styles.photoContainer}>
-            {fotoBase64 ? (
-              <Image
-                source={{ uri: `data:image/jpeg;base64,${fotoBase64}` }}
-                style={styles.previewImage}
-              />
-            ) : (
-              <View style={styles.photoPlaceholder}>
-                <Text style={styles.photoPlaceholderText}>Foto</Text>
-              </View>
-            )}
-
+          <View style={styles.form}>
+            {/* Botón Escáner DNI */}
             <Button
-              titulo={fotoBase64 ? 'Cambiar Foto' : 'Tomar Foto'}
-              onPress={handleAbrirCamara}
-              style={styles.photoBtn}
+              titulo="Escanear DNI"
+              onPress={() => setMostrarEscaner(true)}
+              style={styles.scannerBtn}
             />
-            {errorFoto ? <Text style={styles.photoErrorText}>{errorFoto}</Text> : null}
+
+            {/* Contenedor Individual y Centrado de la Foto */}
+            <View style={styles.photoContainer}>
+              {fotoBase64 ? (
+                <Image
+                  source={{ uri: `data:image/jpeg;base64,${fotoBase64}` }}
+                  style={styles.previewImage}
+                />
+              ) : (
+                <View style={styles.photoPlaceholder}>
+                  <Text style={styles.photoPlaceholderText}>Foto</Text>
+                </View>
+              )}
+
+              <Button
+                titulo={fotoBase64 ? 'Cambiar Foto' : 'Tomar Foto'}
+                onPress={handleAbrirCamara}
+                style={styles.photoBtn}
+              />
+              {errorFoto ? <Text style={styles.photoErrorText}>{errorFoto}</Text> : null}
+            </View>
+
+            <Input
+              etiqueta="Nombre"
+              placeholder="Juan"
+              value={nombre}
+              onChangeText={(texto) => {
+                setNombre(texto);
+                validarNombre(texto);
+              }}
+              error={errorNombre}
+            />
+            <Input
+              etiqueta="Apellido"
+              placeholder="Pérez"
+              value={apellido}
+              onChangeText={(texto) => {
+                setApellido(texto);
+                validarApellido(texto);
+              }}
+              error={errorApellido}
+            />
+            <Input
+              etiqueta="DNI"
+              placeholder="12345678"
+              value={dni}
+              onChangeText={(texto) => {
+                const valor = texto.replace(/\D/g, '');
+                setDni(valor);
+                validarDni(valor);
+                validarCuil(cuil, valor);
+              }}
+              keyboardType="numeric"
+              maxLength={8}
+              error={errorDni}
+            />
+            <Input
+              etiqueta="CUIL"
+              placeholder="20123456789"
+              value={cuil}
+              onChangeText={(texto) => {
+                const valor = texto.replace(/\D/g, '');
+                setCuil(valor);
+                validarCuil(valor);
+              }}
+              keyboardType="numeric"
+              maxLength={11}
+              error={errorCuil}
+            />
+            <Input
+              etiqueta="Correo electrónico"
+              placeholder="juan.perez@ejemplo.com"
+              value={email}
+              onChangeText={(texto) => {
+                setEmail(texto);
+                validarEmail(texto);
+              }}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              error={errorEmail}
+            />
+            <Input
+              etiqueta="Contraseña"
+              placeholder="Mínimo 6 caracteres"
+              value={password}
+              onChangeText={(texto) => {
+                setPassword(texto);
+                validarPassword(texto);
+              }}
+              secureTextEntry
+              error={errorPassword}
+            />
+            <Input
+              etiqueta="Repetir Contraseña"
+              placeholder="Repite tu contraseña"
+              value={confirmPassword}
+              onChangeText={(texto) => {
+                setConfirmPassword(texto);
+                validarConfirmPassword(texto);
+              }}
+              secureTextEntry
+              error={errorConfirmPassword}
+            />
+
+            <Button titulo="Registrarme" onPress={handleRegistro} style={styles.submitBtn} />
           </View>
 
-          <Input
-            etiqueta="Nombre"
-            placeholder="Juan"
-            value={nombre}
-            onChangeText={(texto) => {
-              setNombre(texto);
-              validarNombre(texto);
-            }}
-            error={errorNombre}
-          />
-          <Input
-            etiqueta="Apellido"
-            placeholder="Pérez"
-            value={apellido}
-            onChangeText={(texto) => {
-              setApellido(texto);
-              validarApellido(texto);
-            }}
-            error={errorApellido}
-          />
-          <Input
-            etiqueta="DNI"
-            placeholder="12345678"
-            value={dni}
-            onChangeText={(texto) => {
-              setDni(texto);
-              validarDni(texto);
-            }}
-            keyboardType="numeric"
-            maxLength={8}
-            error={errorDni}
-          />
-          <Input
-            etiqueta="CUIL"
-            placeholder="20123456789"
-            value={cuil}
-            onChangeText={(texto) => {
-              setCuil(texto);
-              validarCuil(texto);
-            }}
-            keyboardType="numeric"
-            maxLength={11}
-            error={errorCuil}
-          />
-          <Input
-            etiqueta="Correo electrónico"
-            placeholder="juan.perez@ejemplo.com"
-            value={email}
-            onChangeText={(texto) => {
-              setEmail(texto);
-              validarEmail(texto);
-            }}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            error={errorEmail}
-          />
-          <Input
-            etiqueta="Contraseña"
-            placeholder="Mínimo 6 caracteres"
-            value={password}
-            onChangeText={(texto) => {
-              setPassword(texto);
-              validarPassword(texto);
-            }}
-            secureTextEntry
-            error={errorPassword}
-          />
-          <Input
-            etiqueta="Repetir Contraseña"
-            placeholder="Repite tu contraseña"
-            value={confirmPassword}
-            onChangeText={(texto) => {
-              setConfirmPassword(texto);
-              validarConfirmPassword(texto);
-            }}
-            secureTextEntry
-            error={errorConfirmPassword}
-          />
+          <Text style={styles.linkText} onPress={handleBackToLogin}>
+            ¿Ya tienes cuenta? <Text style={styles.linkHighlight}>Inicia sesión</Text>
+          </Text>
+        </ScrollView>
 
-          <Button titulo="Registrarme" onPress={handleRegistro} style={styles.submitBtn} />
-        </View>
+        {/* Modal de Escaneo DNI */}
+        <DniScannerModal
+          visible={mostrarEscaner}
+          onClose={() => setMostrarEscaner(false)}
+          onScanSuccess={handleScanSuccess}
+        />
 
-        <Text style={styles.linkText} onPress={handleBackToLogin}>
-          ¿Ya tienes cuenta? <Text style={styles.linkHighlight}>Inicia sesión</Text>
-        </Text>
-      </ScrollView>
-
-      {/* Modal de Escaneo DNI */}
-      <DniScannerModal
-        visible={mostrarEscaner}
-        onClose={() => setMostrarEscaner(false)}
-        onScanSuccess={handleScanSuccess}
-      />
-
-      {/* Modal de Cámara para Capturar Foto */}
-      <Modal
-        visible={mostrarCamara}
-        animationType="slide"
-        onRequestClose={() => setMostrarCamara(false)}
-      >
-        <View style={styles.fullScreenCam}>
-          {!permission?.granted ? (
-            <View style={styles.camPermissionContainer}>
-              <Text style={styles.camPermissionText}>
-                Se requiere permiso de cámara para tomar tu foto personal.
-              </Text>
-              <Button titulo="Conceder Permiso" onPress={requestPermission} />
-              <Button
-                titulo="Cancelar"
-                onPress={() => setMostrarCamara(false)}
-                style={{ backgroundColor: '#52261E', marginTop: 10 }}
-              />
-            </View>
-          ) : (
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              facing="front"
-              ref={(ref) => setCamaraRef(ref)}
-            >
-              <View style={styles.camOverlay}>
-                <TouchableOpacity
-                  style={styles.camCloseBtn}
+        {/* Modal de Cámara para Capturar Foto */}
+        <Modal
+          visible={mostrarCamara}
+          animationType="slide"
+          onRequestClose={() => setMostrarCamara(false)}
+        >
+          <View style={styles.fullScreenCam}>
+            {!permission?.granted ? (
+              <View style={styles.camPermissionContainer}>
+                <Text style={styles.camPermissionText}>
+                  Se requiere permiso de cámara para tomar tu foto personal.
+                </Text>
+                <Button titulo="Conceder Permiso" onPress={requestPermission} />
+                <Button
+                  titulo="Cancelar"
                   onPress={() => setMostrarCamara(false)}
-                >
-                  <Text style={styles.camBtnText}>✕ Cancelar</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.captureBtn} onPress={sacarFoto}>
-                  <View style={styles.captureInnerCircle} />
-                </TouchableOpacity>
+                  style={{ backgroundColor: '#52261E', marginTop: 10 }}
+                />
               </View>
-            </CameraView>
-          )}
-        </View>
-      </Modal>
-    </KeyboardAvoidingView>
+            ) : (
+              <CameraView
+                style={StyleSheet.absoluteFill}
+                facing="front"
+                ref={(ref) => setCamaraRef(ref)}
+              >
+                <View style={styles.camOverlay}>
+                  <TouchableOpacity
+                    style={styles.camCloseBtn}
+                    onPress={() => setMostrarCamara(false)}
+                  >
+                    <Text style={styles.camBtnText}>✕ Cancelar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.captureBtn} onPress={sacarFoto}>
+                    <View style={styles.captureInnerCircle} />
+                  </TouchableOpacity>
+                </View>
+              </CameraView>
+            )}
+          </View>
+        </Modal>
+      </KeyboardAvoidingView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
-    backgroundColor: '#104F51',
   },
   scrollContainer: {
     padding: 24,
@@ -434,13 +486,17 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#FFF7ED',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 4 },
     fontSize: 28,
     fontWeight: '800',
     textAlign: 'center',
     marginTop: 20,
   },
   subtitle: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
+    textShadowColor: 'rgba(0, 0, 0, 0.25)',
+    textShadowOffset: { width: 0, height: 4 },
     fontSize: 14,
     textAlign: 'center',
     marginBottom: 20,
@@ -451,14 +507,14 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   scannerBtn: {
-    backgroundColor: '#2E8C8C',
+    backgroundColor: '#D95D39',
     marginBottom: 4,
   },
   photoContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    borderColor: '#7FD3CD',
+    backgroundColor: 'rgba(70, 0, 0, 0.35)',
+    borderColor: '#D95D39',
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderRadius: 16,
@@ -472,25 +528,21 @@ const styles = StyleSheet.create({
     borderRadius: 70,
     borderWidth: 3,
     borderColor: '#F4A261',
-    backgroundColor: '#2E8C8C',
+    backgroundColor: '#814c44',
     resizeMode: 'cover',
   },
   photoPlaceholder: {
     width: 130,
     height: 130,
     borderRadius: 65,
-    backgroundColor: 'rgba(46, 140, 140, 0.35)',
+    backgroundColor: 'rgba(217, 93, 57, 0.3)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoPlaceholderIcon: {
-    fontSize: 42,
-    marginBottom: 4,
-  },
   photoPlaceholderText: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
@@ -509,7 +561,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   linkText: {
-    color: '#D9F4E7',
+    color: '#FFD6C9',
     textAlign: 'center',
     marginTop: 24,
     fontSize: 14,
@@ -524,7 +576,7 @@ const styles = StyleSheet.create({
   },
   camPermissionContainer: {
     flex: 1,
-    backgroundColor: '#104F51',
+    backgroundColor: '#460000',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,

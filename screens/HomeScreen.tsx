@@ -6,15 +6,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
+import { Button } from '../components/Button'; 
 import type { AppStackParamList } from '../navigation/types';
 
-type HomeScreenProps = NativeStackScreenProps<AppStackParamList, 'Inicio'>;
 
-export default function HomeScreen({ navigation }: HomeScreenProps) {
+export default function HomeScreen() {
   const { usuario, cerrarSesion } = useAuth();
-  const esCantinero = usuario?.perfil?.toLowerCase() === 'cantinero';
-  const esCocinero = usuario?.perfil?.toLowerCase() === 'cocinero';
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const perfil = usuario?.perfil?.toLowerCase() || '';
+  const esAdministrador = perfil === 'dueño' || perfil === 'supervisor' || perfil === 'dueno';
+  const esCantinero = perfil === 'cantinero';
+  const esCocinero = perfil === 'cocinero';
 
 
   const handleLogoutRequest = () => {
@@ -49,14 +51,20 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
         <Text style={styles.routeTitle}>{usuario?.nombre} {usuario?.apellido}</Text>
         <Text style={styles.description}>Rol: {usuario?.perfil}</Text>
 
-        {(usuario?.perfil === 'dueño' || usuario?.perfil === 'supervisor') && (
+        {esAdministrador && (
           <Button
             titulo="Gestionar mesas"
             onPress={() => navigation.navigate('GestionMesas')}
+            style={{ marginTop: 16, width: 100 }}
+          />
+        )}
+        {esAdministrador && (
+          <Button
+            titulo="Agregar empleado"
+            onPress={() => navigation.navigate('AltaEmpleados')}
             style={{ marginTop: 16, width: '100%' }}
           />
         )}
-
         {(esCocinero || esCantinero) && (
           <Button
             titulo={esCantinero ? '+ Agregar bebida' : '+ Agregar comida'}
@@ -70,23 +78,12 @@ export default function HomeScreen({ navigation }: HomeScreenProps) {
           onPress={handleLogoutRequest}
           style={{ marginTop: 24, width: '100%' }}
         />
+
       </View>
     </LinearGradient>
   );
+
 }
-
-
-
-// import { StyleSheet, Text, View } from 'react-native';
-
-// export default function HomeScreen() {
-//   return (
-//     <View style={styles.container}>
-//       <Text style={styles.routeTitle}>Ruta actual: Inicio</Text>
-//       <Text style={styles.description}>Pantalla principal de la aplicación</Text>
-//     </View>
-//   );
-// }
 
 const styles = StyleSheet.create({
   container: {
