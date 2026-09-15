@@ -6,7 +6,7 @@ export async function subirFotoPerfil(base64Image: string, nombreArchivo: string
     const filePath = `clientes/${Date.now()}_${nombreArchivo}.jpg`;
     
     const { data, error } = await supabase.storage
-      .from('usuarios')
+      .from('fotos-usuarios')
       .upload(filePath, decode(base64Image), {
         contentType: 'image/jpeg',
         upsert: true,
@@ -15,7 +15,7 @@ export async function subirFotoPerfil(base64Image: string, nombreArchivo: string
     if (error) throw error;
 
     const { data: urlData } = supabase.storage
-      .from('usuarios')
+      .from('fotos-usuarios')
       .getPublicUrl(filePath);
 
     return urlData.publicUrl;

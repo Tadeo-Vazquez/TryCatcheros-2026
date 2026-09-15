@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.trycatcheros.app",
+      "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "backgroundColor": "#197B7D",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -5,8 +5,8 @@ import { withLoading } from '@/services/loadingHelper';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Button } from '../components/Button'; // Asegurate de ajustar la ruta si es necesario
+import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Button } from '../components/Button'; 
 import type { AppStackParamList } from '../navigation/types';
 
 
