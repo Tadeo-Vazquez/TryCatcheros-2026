@@ -75,57 +75,62 @@ export default function AltaEmpleadosScreen() {
   };
 
   const validarYRegistrar = async () => {
-    if (rolUsuarioActivo !== 'dueño' && rolUsuarioActivo !== 'supervisor') {
-      mostrarMensaje('Acceso Denegado', 'Solo Dueño o Supervisor pueden dar de alta a un empleado.');
-      return;
-    }
-    if (!validarFormulario()) {
-      mostrarMensaje('Campos Inválidos', 'Por favor revise todos los campos marcados en rojo.');
-      return;
-    }
-    const uriConfirmada = fotoUri as string;
-    try {
-      mostrarMensaje('Procesando...', 'Registrando empleado y subiendo foto...');
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: email.trim(),
-        password: password.trim(),
+  if (rolUsuarioActivo !== 'dueño' && rolUsuarioActivo !== 'supervisor') {
+    mostrarMensaje('Acceso Denegado', 'Solo Dueño o Supervisor pueden dar de alta a un empleado.');
+    return;
+  }
+
+  if (!validarFormulario()) {
+    mostrarMensaje('Campos Inválidos', 'Por favor revise todos los campos marcados en rojo.');
+    return;
+  }
+
+  const uriConfirmada = fotoUri as string;
+
+  try {
+    mostrarMensaje('Procesando...', 'Registrando empleado y subiendo foto...');
+
+    // 1. Subir imagen a Supabase Storage (en el bucket 'fotos-usuarios' bajo carpeta 'empleados')
+    const fotoPath = `empleados/${Date.now()}_${dni.trim()}.jpg`;
+    const archivoFoto = new File(uriConfirmada);
+    const base64 = await archivoFoto.base64();
+
+    const { error: storageError } = await supabase.storage
+      .from('fotos-usuarios')
+      .upload(fotoPath, decode(base64), {
+        contentType: 'image/jpeg',
+        upsert: true,
       });
-      if (authError) throw new Error(`Error de autenticación: ${authError.message}`);
-      const userId = authData.user?.id;
-      if (!userId) throw new Error('No se pudo generar el ID de usuario.');
 
-      const fotoPath = `empleados/${userId}.jpg`;
-      const archivoFoto = new File(uriConfirmada);
-      const base64 = await archivoFoto.base64();
-      const { error: storageError } = await supabase.storage
-        .from('perfiles')
-        .upload(fotoPath, decode(base64), {
-          contentType: 'image/jpeg',
-          upsert: true,
-        });
-      if (storageError) throw new Error(`Error al subir imagen: ${storageError.message}`);
-      const { data: urlData } = supabase.storage.from('perfiles').getPublicUrl(fotoPath);
+    if (storageError) throw new Error(`Error al subir imagen: ${storageError.message}`);
 
-      const { error: dbError } = await supabase.from('usuarios').upsert([
-        {
-          id: userId,
-          email: email.trim(),
-          nombre: nombre.trim(),
-          apellido: apellido.trim(),
-          dni: dni.trim(),
-          cuil: cuil.trim(),
-          perfil: puesto,
-          foto_url: urlData.publicUrl,
-          estado_aprobacion: 'aprobado',
-        },
-      ]);
-      if (dbError) throw new Error(`Error en base de datos: ${dbError.message}`);
-      mostrarMensaje('¡Empleado Registrado!', `El cocinero ${nombre} ${apellido} fue dado de alta con éxito.`);
-      limpiarFormulario();
-    } catch (error: any) {
-      mostrarMensaje('Error de Registro', error.message || 'Ocurrió un error inesperado.');
-    }
-  };
+    const { data: urlData } = supabase.storage
+      .from('fotos-usuarios')
+      .getPublicUrl(fotoPath);
+
+    const { error: dbError } = await supabase.rpc('registrar_usuario', {
+      p_nombre: nombre.trim(),
+      p_apellido: apellido.trim(),
+      p_dni: dni.trim(),
+      p_cuil: cuil.trim(),
+      p_email: email.trim(),
+      p_password: password.trim(),
+      p_perfil: puesto, 
+      p_foto_url: urlData.publicUrl,
+      p_estado_aprobacion: 'aprobado', // Los empleados dados de alta por supervisor/dueño entran aprobados
+    });
+
+    if (dbError) throw new Error(`Error en base de datos: ${dbError.message}`);
+
+    mostrarMensaje(
+      '¡Empleado Registrado!',
+      `El ${puesto} ${nombre.trim()} ${apellido.trim()} fue dado de alta con éxito.`
+    );
+    limpiarFormulario();
+  } catch (error: any) {
+    mostrarMensaje('Error de Registro', error.message || 'Ocurrió un error inesperado.');
+  }
+};
 
   const limpiarFormulario = () => {
     setNombre('');
