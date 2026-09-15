@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { File } from 'expo-file-system';
 import { decode } from 'base64-arraybuffer';
-
 import { procesarQR_DNI, calcularCuilExacto } from '../utils/dniUtils';
 import { useLivePhoto } from '../hooks/useLivePhoto';
 import QRScannerModal from '../components/QRScannerModal';
@@ -13,22 +13,18 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/context/AuthContext';
 
 export default function AltaEmpleadosScreen() {
-    const { cerrarSesion } = useAuth();
-  // Simulación de sesión (luego enlazada con AuthContext)
+  const { cerrarSesion } = useAuth();
   const [rolUsuarioActivo] = useState<'dueño' | 'supervisor'>('dueño');
-
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [dni, setDni] = useState('');
   const [cuil, setCuil] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [puesto] = useState('cocinero'); // Consigna: perfil cocinero
+  const [puesto] = useState('cocinero');
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
-
   const [scannerVisible, setScannerVisible] = useState(false);
-
   const { tomarFoto } = useLivePhoto();
 
   const mostrarMensaje = (title: string, message: string) => {
@@ -53,7 +49,6 @@ export default function AltaEmpleadosScreen() {
   const handleEscaneo = (data: string) => {
     setScannerVisible(false);
     const resultado = procesarQR_DNI(data);
-
     if (resultado.exito) {
       if (resultado.nombre) setNombre(resultado.nombre);
       if (resultado.apellido) setApellido(resultado.apellido);
@@ -68,7 +63,6 @@ export default function AltaEmpleadosScreen() {
 
   const validarFormulario = (): boolean => {
     const nuevosErrores: { [key: string]: string } = {};
-
     if (!nombre.trim()) nuevosErrores.nombre = 'Nombre obligatorio.';
     if (!apellido.trim()) nuevosErrores.apellido = 'Apellido obligatorio.';
     if (!/^\d{7,8}$/.test(dni.trim())) nuevosErrores.dni = 'DNI debe tener 7 u 8 dígitos numéricos.';
@@ -76,7 +70,6 @@ export default function AltaEmpleadosScreen() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nuevosErrores.email = 'Formato de correo inválido.';
     if (!password.trim() || password.length < 6) nuevosErrores.password = 'Mínimo 6 caracteres.';
     if (!fotoUri) nuevosErrores.foto = 'La foto personal es obligatoria.';
-
     setErrors(nuevosErrores);
     return Object.keys(nuevosErrores).length === 0;
   };
@@ -86,44 +79,33 @@ export default function AltaEmpleadosScreen() {
       mostrarMensaje('Acceso Denegado', 'Solo Dueño o Supervisor pueden dar de alta a un empleado.');
       return;
     }
-
     if (!validarFormulario()) {
       mostrarMensaje('Campos Inválidos', 'Por favor revise todos los campos marcados en rojo.');
       return;
     }
-
     const uriConfirmada = fotoUri as string;
-
     try {
       mostrarMensaje('Procesando...', 'Registrando empleado y subiendo foto...');
-
-      // 1. Crear usuario en Auth
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email: email.trim(),
         password: password.trim(),
       });
-
       if (authError) throw new Error(`Error de autenticación: ${authError.message}`);
       const userId = authData.user?.id;
       if (!userId) throw new Error('No se pudo generar el ID de usuario.');
 
-      // 2. Subir imagen a Supabase Storage
       const fotoPath = `empleados/${userId}.jpg`;
       const archivoFoto = new File(uriConfirmada);
       const base64 = await archivoFoto.base64();
-
       const { error: storageError } = await supabase.storage
         .from('perfiles')
         .upload(fotoPath, decode(base64), {
           contentType: 'image/jpeg',
           upsert: true,
         });
-
       if (storageError) throw new Error(`Error al subir imagen: ${storageError.message}`);
-
       const { data: urlData } = supabase.storage.from('perfiles').getPublicUrl(fotoPath);
 
-      // 3. Insertar perfil en tabla 'usuarios'
       const { error: dbError } = await supabase.from('usuarios').upsert([
         {
           id: userId,
@@ -137,9 +119,7 @@ export default function AltaEmpleadosScreen() {
           estado_aprobacion: 'aprobado',
         },
       ]);
-
       if (dbError) throw new Error(`Error en base de datos: ${dbError.message}`);
-
       mostrarMensaje('¡Empleado Registrado!', `El cocinero ${nombre} ${apellido} fue dado de alta con éxito.`);
       limpiarFormulario();
     } catch (error: any) {
@@ -160,39 +140,23 @@ export default function AltaEmpleadosScreen() {
 
   return (
     <LinearGradient colors={['#A35D19', '#5A1F15', '#2E0C0A']} style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-
+      <KeyboardAwareScrollView
+        enableOnAndroid={true}
+        enableAutomaticScroll={true}
+        extraScrollHeight={Platform.OS === 'ios' ? 20 : 80}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
-            {/* Botón de cerrar sesión a la izquierda */}
-            <TouchableOpacity onPress={cerrarSesion} style={{ paddingRight: 10 }}>
-                <Ionicons name="log-out-outline" size={28} color="#E59E55" style={{ transform: [{ scaleX: -1 }] }} />
-            </TouchableOpacity>
-
-            <View style={styles.titleContainer}>
-                <Text style={styles.title}>Alta de Empleados</Text>
-                <Text style={styles.subtitle}>Perfil asignado: Cocinero (Dueño / Supervisor)</Text>
-            </View>
-        </View>
-
-
-
-
-
-
-        {/* <View style={styles.header}>
-          <Ionicons name="id-card-outline" size={24} color="#FFF" />
+          <TouchableOpacity onPress={cerrarSesion} style={{ paddingRight: 10 }}>
+            <Ionicons name="log-out-outline" size={28} color="#E59E55" style={{ transform: [{ scaleX: -1 }] }} />
+          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.title}>Alta de Empleados</Text>
             <Text style={styles.subtitle}>Perfil asignado: Cocinero (Dueño / Supervisor)</Text>
           </View>
-
-            Botón de cierre de sesión
-            <TouchableOpacity onPress={cerrarSesion} style={{ padding: 8 }}>
-                <Ionicons name="log-out-outline" size={28} color="#E59E55" />
-            </TouchableOpacity>
-
-
-        </View> */}
+        </View>
 
         <View style={styles.avatarContainer}>
           <Text style={styles.label}>FOTO PERSONAL (DESDE DISPOSITIVO) *</Text>
@@ -308,14 +272,14 @@ export default function AltaEmpleadosScreen() {
         </TouchableOpacity>
 
         <QRScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScan={handleEscaneo} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { padding: 20, paddingBottom: 60 },
+  scroll: { padding: 20, paddingBottom: 80 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40 },
   titleContainer: { marginLeft: 15 },
   title: { color: '#FFF', fontSize: 22, fontWeight: 'bold' },

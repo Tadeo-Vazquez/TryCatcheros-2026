@@ -2,18 +2,18 @@ import { useState } from 'react';
 import {
   Alert,
   Image,
-  KeyboardAvoidingView,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient'; // <-- 1. Importación agregada
+import { LinearGradient } from 'expo-linear-gradient';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import { Ionicons } from '@expo/vector-icons';
 import type { AuthStackParamList } from '../navigation/types';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Button';
@@ -26,33 +26,29 @@ import type { DatosDni } from '@/utils/validations';
 
 type RegistroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Registro'>;
 
-const NOMBRE_VALIDO = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+(?:[ '-][A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)*$/;
+const NOMBRE_VALIDO = /^[A-Za-z ]+(?:[ '-][A-Za-z ]+)*$/;
 const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SOLO_NUMEROS = /^\d+$/; // <-- Definido globalmente
+const SOLO_NUMEROS = /^\d+$/;
 const CUIL_PREFIJOS_VALIDOS = new Set(['20', '23', '24', '27']);
 
 function esCuilValido(cuil: string, dni: string) {
   if (!/^\d{11}$/.test(cuil) || !CUIL_PREFIJOS_VALIDOS.has(cuil.slice(0, 2))) {
     return false;
   }
-
   const dniEsperado = dni.padStart(8, '0');
   if (cuil.slice(2, 10) !== dniEsperado) {
     return false;
   }
-
   const suma = cuil
     .slice(0, 10)
     .split('')
     .reduce((total, digito, indice) => total + Number(digito) * [5, 4, 3, 2, 7, 6, 5, 4, 3, 2][indice], 0);
   const resto = 11 - (suma % 11);
   const digitoVerificador = resto === 11 ? 0 : resto;
-
   return digitoVerificador === Number(cuil[10]);
 }
 
 export default function RegistroScreen({ navigation }: RegistroScreenProps) {
-  // Estados de los campos
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [dni, setDni] = useState('');
@@ -62,14 +58,12 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [cargando, setCargando] = useState(false);
 
-  // Estados de cámara y escaneo QR/DNI
   const [fotoBase64, setFotoBase64] = useState<string | null>(null);
   const [mostrarEscaner, setMostrarEscaner] = useState(false);
   const [mostrarCamara, setMostrarCamara] = useState(false);
   const [camaraRef, setCamaraRef] = useState<any>(null);
   const [permission, requestPermission] = useCameraPermissions();
 
-  // Estados de errores
   const [errorNombre, setErrorNombre] = useState('');
   const [errorApellido, setErrorApellido] = useState('');
   const [errorDni, setErrorDni] = useState('');
@@ -79,80 +73,60 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
   const [errorConfirmPassword, setErrorConfirmPassword] = useState('');
   const [errorFoto, setErrorFoto] = useState('');
 
-  // Validaciones reactivas
   const validarNombre = (texto: string) => {
-    if (!texto.trim()) setErrorNombre('El nombre es obligatorio.');
-    else if (texto.trim().length < 2) setErrorNombre('Debe tener al menos 2 letras.');
-    else if (texto.trim().length > 20) setErrorNombre('Debe tener un máximo de 20 letras.');
-    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorNombre('Solo puede contener letras, espacios, apóstrofes o guiones.');
+    if (!texto.trim()) setErrorNombre('Requerido.');
+    else if (texto.trim().length < 2) setErrorNombre('Mín 2 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorNombre('Inválido.');
     else setErrorNombre('');
   };
 
   const validarApellido = (texto: string) => {
-    if (!texto.trim()) setErrorApellido('El apellido es obligatorio.');
-    else if (texto.trim().length < 2) setErrorApellido('Debe tener al menos 2 letras.');
-    else if (texto.trim().length > 20) setErrorApellido('Debe tener un máximo de 20 letras.');
-    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorApellido('Solo puede contener letras, espacios, apóstrofes o guiones.');
+    if (!texto.trim()) setErrorApellido('Requerido.');
+    else if (texto.trim().length < 2) setErrorApellido('Mín 2 letras.');
+    else if (!NOMBRE_VALIDO.test(texto.trim())) setErrorNombre('Inválido.');
     else setErrorApellido('');
   };
 
   const validarDni = (texto: string) => {
-    if (!texto.trim()) setErrorDni('El DNI es obligatorio.');
+    if (!texto.trim()) setErrorDni('Requerido.');
     else if (!SOLO_NUMEROS.test(texto) || texto.length < 7 || texto.length > 8)
-      setErrorDni('El DNI debe tener entre 7 y 8 números.');
+      setErrorDni('7 u 8 dígitos.');
     else setErrorDni('');
   };
 
   const validarCuil = (texto: string, dniActual = dni) => {
     const valor = texto.trim();
-    if (!valor) {
-      setErrorCuil('El CUIL es obligatorio.');
-    } else if (!/^\d{11}$/.test(valor)) {
-      setErrorCuil('El CUIL debe tener exactamente 11 números.');
-    } else if (!esCuilValido(valor, dniActual.trim())) {
-      setErrorCuil('El CUIL no coincide con el DNI o es inválido.');
-    } else {
-      setErrorCuil('');
-    }
+    if (!valor) setErrorCuil('Requerido.');
+    else if (!/^\d{11}$/.test(valor)) setErrorCuil('11 dígitos.');
+    else if (!esCuilValido(valor, dniActual.trim())) setErrorCuil('CUIL/DNI no coincide.');
+    else setErrorCuil('');
   };
 
   const validarEmail = (texto: string) => {
-    if (!texto.trim()) setErrorEmail('El correo es obligatorio.');
-    else if (!EMAIL_VALIDO.test(texto.trim())) setErrorEmail('Ingresa un correo válido.');
+    if (!texto.trim()) setErrorEmail('Requerido.');
+    else if (!EMAIL_VALIDO.test(texto.trim())) setErrorEmail('Correo inválido.');
     else setErrorEmail('');
   };
 
   const validarPassword = (texto: string) => {
-    if (!texto) setErrorPassword('La contraseña es obligatoria.');
-    else if (texto.length < 6) setErrorPassword('Debe tener al menos 6 caracteres.');
+    if (!texto) setErrorPassword('Requerida.');
+    else if (texto.length < 6) setErrorPassword('Mín 6 car.');
     else setErrorPassword('');
-
-    if (confirmPassword && texto !== confirmPassword) setErrorConfirmPassword('Las contraseñas no coinciden.');
+    if (confirmPassword && texto !== confirmPassword) setErrorConfirmPassword('No coinciden.');
     else if (confirmPassword && texto === confirmPassword) setErrorConfirmPassword('');
   };
 
   const validarConfirmPassword = (texto: string) => {
-    if (!texto) setErrorConfirmPassword('Confirma tu contraseña.');
-    else if (texto !== password) setErrorConfirmPassword('Las contraseñas no coinciden.');
+    if (!texto) setErrorConfirmPassword('Requerida.');
+    else if (texto !== password) setErrorConfirmPassword('No coinciden.');
     else setErrorConfirmPassword('');
   };
 
-  const validarFoto = (foto: string | null) => {
-    if (!foto) {
-      setErrorFoto('La foto de perfil es obligatoria.');
-      return false;
-    } else {
-      setErrorFoto('');
-      return true;
-    }
-  };
-
-  // Apertura y disparo de cámara
   const handleAbrirCamara = async () => {
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res.granted) {
-        Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara para tomar tu foto de perfil.');
+        Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
         return;
       }
     }
@@ -164,7 +138,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
       try {
         const photo = await camaraRef.takePictureAsync({
           base64: true,
-          quality: 0.7,
+          quality: 0.6,
         });
         if (photo?.base64) {
           setFotoBase64(photo.base64);
@@ -177,7 +151,7 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     }
   };
 
-  const handleScanSuccess = (datos: DatosDni) => {
+  const handleScanSuccess = (datos: { nombre: string; apellido: string; dni: string; cuil: string }) => {
     if (datos.nombre) {
       setNombre(datos.nombre);
       validarNombre(datos.nombre);
@@ -189,10 +163,13 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     if (datos.dni) {
       setDni(datos.dni);
       validarDni(datos.dni);
+      if (datos.cuil) {
+        setCuil(datos.cuil);
+        validarCuil(datos.cuil, datos.dni);
+      }
     }
   };
 
-  // Registro en Supabase
   const handleRegistro = async () => {
     validarNombre(nombre);
     validarApellido(apellido);
@@ -201,19 +178,13 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     validarEmail(email);
     validarPassword(password);
     validarConfirmPassword(confirmPassword);
-    const fotoValida = validarFoto(fotoBase64);
 
-    const nombreValido = NOMBRE_VALIDO.test(nombre.trim());
-    const apellidoValido = NOMBRE_VALIDO.test(apellido.trim());
+    const fotoValida = !!fotoBase64;
+    if (!fotoValida) setErrorFoto('Foto obligatoria.');
 
-    // 2. Se corrigen las referencias a las regex guardadas al inicio
     const formularioValido =
-      nombreValido &&
-      apellidoValido &&
-      nombre.trim().length >= 2 &&
-      nombre.trim().length <= 20 &&
-      apellido.trim().length >= 2 &&
-      apellido.trim().length <= 20 &&
+      NOMBRE_VALIDO.test(nombre.trim()) &&
+      NOMBRE_VALIDO.test(apellido.trim()) &&
       SOLO_NUMEROS.test(dni) &&
       dni.length >= 7 &&
       dni.length <= 8 &&
@@ -227,8 +198,8 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
 
     if (!formularioValido) {
       modalService.show({
-        title: 'Formulario inválido',
-        message: 'Revisa los campos marcados antes de continuar.',
+        title: 'Formulario incompleto',
+        message: 'Revisa los campos antes de continuar.',
         confirmText: 'Aceptar',
         showCancel: false,
         onConfirm: () => undefined,
@@ -242,7 +213,6 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
       if (fotoBase64) {
         fotoUrl = await subirFotoPerfil(fotoBase64, dni.trim());
       }
-
       const { data, error } = await supabase.rpc('registrar_usuario', {
         p_nombre: nombre.trim(),
         p_apellido: apellido.trim(),
@@ -254,21 +224,18 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
         p_foto_url: fotoUrl,
         p_estado_aprobacion: 'pendiente',
       });
-
       if (error) throw error;
-
       modalService.show({
         title: '¡Registro exitoso!',
-        message: 'Tu cuenta fue creada correctamente y está pendiente de aprobación.',
-        confirmText: 'Ir al inicio de sesión',
+        message: 'Tu cuenta está pendiente de aprobación por el supervisor.',
+        confirmText: 'Ir a Iniciar Sesión',
         showCancel: false,
         onConfirm: () => navigation.navigate('Login'),
       });
-      console.log('Registro exitoso', data);
     } catch (err: any) {
       modalService.show({
-        title: 'No se pudo completar el registro',
-        message: err.message || 'Verifica los datos ingresados e inténtalo nuevamente.',
+        title: 'Error de registro',
+        message: err.message || 'Verifica los datos ingresados.',
         confirmText: 'Aceptar',
         showCancel: false,
         onConfirm: () => undefined,
@@ -278,16 +245,6 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
     }
   };
 
-  const handleBackToLogin = () => {
-    modalService.show({
-      title: 'Volver al inicio',
-      message: '¿Deseas volver a la pantalla de inicio de sesión?',
-      confirmText: 'Sí, volver',
-      cancelText: 'Cancelar',
-      onConfirm: () => navigation.navigate('Login'),
-    });
-  };
-
   return (
     <LinearGradient
       colors={['#C27800', '#814c44', '#460000']}
@@ -295,283 +252,312 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
       end={{ x: 0.5, y: 1 }}
       style={styles.flex}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}
+      {cargando && <LoadingOverlay mensaje="Registrando..." />}
+      <KeyboardAwareScrollView
+        enableOnAndroid={true}
+        enableAutomaticScroll={true}
+        extraScrollHeight={Platform.OS === 'ios' ? 20 : 60}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
       >
-        {cargando && <LoadingOverlay mensaje="Creando tu cuenta..." />}
+        <Text style={styles.title}>Crear Cuenta</Text>
+        <Text style={styles.subtitle}>Completa tus datos o escanea tu DNI</Text>
 
-        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-          <Text style={styles.title}>Crear Cuenta</Text>
-          <Text style={styles.subtitle}>Completa tus datos para registrarte en el sistema</Text>
-
-          <View style={styles.form}>
-            {/* Botón Escáner DNI */}
-            <Button
-              titulo="Escanear DNI"
-              onPress={() => setMostrarEscaner(true)}
-              style={styles.scannerBtn}
-            />
-
-            {/* Contenedor Individual y Centrado de la Foto */}
-            <View style={styles.photoContainer}>
-              {fotoBase64 ? (
-                <Image
-                  source={{ uri: `data:image/jpeg;base64,${fotoBase64}` }}
-                  style={styles.previewImage}
-                />
-              ) : (
-                <View style={styles.photoPlaceholder}>
-                  <Text style={styles.photoPlaceholderText}>Foto</Text>
-                </View>
-              )}
-
-              <Button
-                titulo={fotoBase64 ? 'Cambiar Foto' : 'Tomar Foto'}
-                onPress={handleAbrirCamara}
-                style={styles.photoBtn}
+        {/* Sección de Foto + Escáner Compacta Horizontal */}
+        <View style={styles.fotoRowCompacta}>
+          <View style={[styles.avatarMini, errorFoto ? styles.avatarError : null]}>
+            {fotoBase64 ? (
+              <Image
+                source={{ uri: `data:image/jpeg;base64,${fotoBase64}` }}
+                style={styles.avatarImg}
               />
-              {errorFoto ? <Text style={styles.photoErrorText}>{errorFoto}</Text> : null}
-            </View>
-
-            <Input
-              etiqueta="Nombre"
-              placeholder="Juan"
-              value={nombre}
-              onChangeText={(texto) => {
-                setNombre(texto);
-                validarNombre(texto);
-              }}
-              error={errorNombre}
-            />
-            <Input
-              etiqueta="Apellido"
-              placeholder="Pérez"
-              value={apellido}
-              onChangeText={(texto) => {
-                setApellido(texto);
-                validarApellido(texto);
-              }}
-              error={errorApellido}
-            />
-            <Input
-              etiqueta="DNI"
-              placeholder="12345678"
-              value={dni}
-              onChangeText={(texto) => {
-                const valor = texto.replace(/\D/g, '');
-                setDni(valor);
-                validarDni(valor);
-                validarCuil(cuil, valor);
-              }}
-              keyboardType="numeric"
-              maxLength={8}
-              error={errorDni}
-            />
-            <Input
-              etiqueta="CUIL"
-              placeholder="20123456789"
-              value={cuil}
-              onChangeText={(texto) => {
-                const valor = texto.replace(/\D/g, '');
-                setCuil(valor);
-                validarCuil(valor);
-              }}
-              keyboardType="numeric"
-              maxLength={11}
-              error={errorCuil}
-            />
-            <Input
-              etiqueta="Correo electrónico"
-              placeholder="juan.perez@ejemplo.com"
-              value={email}
-              onChangeText={(texto) => {
-                setEmail(texto);
-                validarEmail(texto);
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={errorEmail}
-            />
-            <Input
-              etiqueta="Contraseña"
-              placeholder="Mínimo 6 caracteres"
-              value={password}
-              onChangeText={(texto) => {
-                setPassword(texto);
-                validarPassword(texto);
-              }}
-              secureTextEntry
-              error={errorPassword}
-            />
-            <Input
-              etiqueta="Repetir Contraseña"
-              placeholder="Repite tu contraseña"
-              value={confirmPassword}
-              onChangeText={(texto) => {
-                setConfirmPassword(texto);
-                validarConfirmPassword(texto);
-              }}
-              secureTextEntry
-              error={errorConfirmPassword}
-            />
-
-            <Button titulo="Registrarme" onPress={handleRegistro} style={styles.submitBtn} />
-          </View>
-
-          <Text style={styles.linkText} onPress={handleBackToLogin}>
-            ¿Ya tienes cuenta? <Text style={styles.linkHighlight}>Inicia sesión</Text>
-          </Text>
-        </ScrollView>
-
-        {/* Modal de Escaneo DNI */}
-        <DniScannerModal
-          visible={mostrarEscaner}
-          onClose={() => setMostrarEscaner(false)}
-          onScanSuccess={handleScanSuccess}
-        />
-
-        {/* Modal de Cámara para Capturar Foto */}
-        <Modal
-          visible={mostrarCamara}
-          animationType="slide"
-          onRequestClose={() => setMostrarCamara(false)}
-        >
-          <View style={styles.fullScreenCam}>
-            {!permission?.granted ? (
-              <View style={styles.camPermissionContainer}>
-                <Text style={styles.camPermissionText}>
-                  Se requiere permiso de cámara para tomar tu foto personal.
-                </Text>
-                <Button titulo="Conceder Permiso" onPress={requestPermission} />
-                <Button
-                  titulo="Cancelar"
-                  onPress={() => setMostrarCamara(false)}
-                  style={{ backgroundColor: '#52261E', marginTop: 10 }}
-                />
-              </View>
             ) : (
-              <CameraView
-                style={StyleSheet.absoluteFill}
-                facing="front"
-                ref={(ref) => setCamaraRef(ref)}
-              >
-                <View style={styles.camOverlay}>
-                  <TouchableOpacity
-                    style={styles.camCloseBtn}
-                    onPress={() => setMostrarCamara(false)}
-                  >
-                    <Text style={styles.camBtnText}>✕ Cancelar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.captureBtn} onPress={sacarFoto}>
-                    <View style={styles.captureInnerCircle} />
-                  </TouchableOpacity>
-                </View>
-              </CameraView>
+              <Ionicons name="person" size={32} color="#FFF7ED" />
             )}
           </View>
-        </Modal>
-      </KeyboardAvoidingView>
+          <View style={styles.accionesFotoCol}>
+            <TouchableOpacity style={styles.btnAccionMini} onPress={handleAbrirCamara}>
+              <Ionicons name="camera" size={16} color="#FFF7ED" />
+              <Text style={styles.btnAccionText}>{fotoBase64 ? 'Cambiar Foto' : 'Tomar Foto'}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.btnAccionMini, styles.btnEscanerDni]} onPress={() => setMostrarEscaner(true)}>
+              <Ionicons name="qr-code-outline" size={16} color="#FFF7ED" />
+              <Text style={styles.btnAccionText}>Escanear DNI</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        {errorFoto ? <Text style={styles.errorFotoText}>{errorFoto}</Text> : null}
+
+        {/* Formulario en 2 Columnas */}
+        <View style={styles.form}>
+          <View style={styles.row}>
+            <View style={styles.col}>
+              <Input
+                etiqueta="Nombre"
+                placeholder="Juan"
+                value={nombre}
+                onChangeText={(t) => {
+                  setNombre(t);
+                  validarNombre(t);
+                }}
+                error={errorNombre}
+              />
+            </View>
+            <View style={styles.col}>
+              <Input
+                etiqueta="Apellido"
+                placeholder="Pérez"
+                value={apellido}
+                onChangeText={(t) => {
+                  setApellido(t);
+                  validarApellido(t);
+                }}
+                error={errorApellido}
+              />
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <View style={styles.col}>
+              <Input
+                etiqueta="DNI"
+                placeholder="12345678"
+                value={dni}
+                onChangeText={(t) => {
+                  const val = t.replace(/\D/g, '');
+                  setDni(val);
+                  validarDni(val);
+                  validarCuil(cuil, val);
+                }}
+                keyboardType="numeric"
+                maxLength={8}
+                error={errorDni}
+              />
+            </View>
+            <View style={styles.col}>
+              <Input
+                etiqueta="CUIL"
+                placeholder="20123456789"
+                value={cuil}
+                onChangeText={(t) => {
+                  const val = t.replace(/\D/g, '');
+                  setCuil(val);
+                  validarCuil(val);
+                }}
+                keyboardType="numeric"
+                maxLength={11}
+                error={errorCuil}
+              />
+            </View>
+          </View>
+
+          <Input
+            etiqueta="Correo electrónico"
+            placeholder="juan.perez@ejemplo.com"
+            value={email}
+            onChangeText={(t) => {
+              setEmail(t);
+              validarEmail(t);
+            }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            error={errorEmail}
+          />
+
+          <View style={styles.row}>
+            <View style={styles.col}>
+              <Input
+                etiqueta="Contraseña"
+                placeholder="••••••"
+                value={password}
+                onChangeText={(t) => {
+                  setPassword(t);
+                  validarPassword(t);
+                }}
+                secureTextEntry
+                error={errorPassword}
+              />
+            </View>
+            <View style={styles.col}>
+              <Input
+                etiqueta="Repetir"
+                placeholder="••••••"
+                value={confirmPassword}
+                onChangeText={(t) => {
+                  setConfirmPassword(t);
+                  validarConfirmPassword(t);
+                }}
+                secureTextEntry
+                error={errorConfirmPassword}
+              />
+            </View>
+          </View>
+
+          <Button titulo="Registrarme" onPress={handleRegistro} style={styles.submitBtn} />
+        </View>
+
+        <Text style={styles.linkText} onPress={() => navigation.navigate('Login')}>
+          ¿Ya tienes cuenta? <Text style={styles.linkHighlight}>Inicia sesión</Text>
+        </Text>
+      </KeyboardAwareScrollView>
+
+      <DniScannerModal
+        visible={mostrarEscaner}
+        onClose={() => setMostrarEscaner(false)}
+        onScanSuccess={handleScanSuccess}
+      />
+
+      <Modal
+        visible={mostrarCamara}
+        animationType="slide"
+        onRequestClose={() => setMostrarCamara(false)}
+      >
+        <View style={styles.fullScreenCam}>
+          {!permission?.granted ? (
+            <View style={styles.camPermissionContainer}>
+              <Text style={styles.camPermissionText}>
+                Se requiere permiso de cámara.
+              </Text>
+              <Button titulo="Conceder Permiso" onPress={requestPermission} />
+              <Button
+                titulo="Cancelar"
+                onPress={() => setMostrarCamara(false)}
+                style={{ backgroundColor: '#52261E', marginTop: 10 }}
+              />
+            </View>
+          ) : (
+            <CameraView
+              style={StyleSheet.absoluteFill}
+              facing="front"
+              ref={(ref) => setCamaraRef(ref)}
+            >
+              <View style={styles.camOverlay}>
+                <TouchableOpacity
+                  style={styles.camCloseBtn}
+                  onPress={() => setMostrarCamara(false)}
+                >
+                  <Text style={styles.camBtnText}>✕ Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.captureBtn} onPress={sacarFoto}>
+                  <View style={styles.captureInnerCircle} />
+                </TouchableOpacity>
+              </View>
+            </CameraView>
+          )}
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
+  flex: { 
     flex: 1,
   },
   scrollContainer: {
-    padding: 24,
-    paddingBottom: 40,
+    flexGrow: 1,
+    justifyContent: 'center', 
+    paddingHorizontal: 20,
+    paddingVertical: 24,
   },
   title: {
     color: '#FFF7ED',
-    textShadowColor: 'rgba(0, 0, 0, 0.25)',
-    textShadowOffset: { width: 0, height: 4 },
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '800',
     textAlign: 'center',
-    marginTop: 20,
   },
   subtitle: {
     color: '#FFD6C9',
-    textShadowColor: 'rgba(0, 0, 0, 0.25)',
-    textShadowOffset: { width: 0, height: 4 },
-    fontSize: 14,
+    fontSize: 13,
     textAlign: 'center',
-    marginBottom: 20,
-    marginTop: 6,
+    marginBottom: 16,
+    marginTop: 4,
+  },
+  fotoRowCompacta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(70, 0, 0, 0.45)',
+    borderRadius: 14,
+    padding: 10,
+    gap: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#D95D39',
+  },
+  avatarMini: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(217, 93, 57, 0.3)',
+    borderWidth: 1.5,
+    borderColor: '#F4A261',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  avatarError: {
+    borderColor: '#FF4D4D',
+    borderWidth: 2,
+  },
+  avatarImg: { 
+    width: '100%', 
+    height: '100%',
+  },
+  accionesFotoCol: {
+    flex: 1,
+    gap: 8,
+  },
+  btnAccionMini: {
+    backgroundColor: '#D95D39',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  btnEscanerDni: {
+    backgroundColor: '#814c44',
+  },
+  btnAccionText: {
+    color: '#FFF7ED',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  errorFotoText: {
+    color: '#FF4D4D',
+    fontSize: 11,
+    textAlign: 'center',
+    marginBottom: 8,
   },
   form: {
-    gap: 14,
+    gap: 10,
     width: '100%',
   },
-  scannerBtn: {
-    backgroundColor: '#D95D39',
-    marginBottom: 4,
+  row: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  photoContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(70, 0, 0, 0.35)',
-    borderColor: '#D95D39',
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-    width: '100%',
-  },
-  previewImage: {
-    width: 140,
-    height: 140,
-    borderRadius: 70,
-    borderWidth: 3,
-    borderColor: '#F4A261',
-    backgroundColor: '#814c44',
-    resizeMode: 'cover',
-  },
-  photoPlaceholder: {
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    backgroundColor: 'rgba(217, 93, 57, 0.3)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  photoPlaceholderText: {
-    color: '#FFD6C9',
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  photoBtn: {
-    minHeight: 44,
-    width: '100%',
-  },
-  photoErrorText: {
-    color: '#FF4D4D',
-    fontSize: 13,
-    marginTop: 4,
-    textAlign: 'center',
+  col: {
+    flex: 1,
   },
   submitBtn: {
     marginTop: 10,
+    minHeight: 48,
   },
   linkText: {
     color: '#FFD6C9',
     textAlign: 'center',
-    marginTop: 24,
+    marginTop: 18,
     fontSize: 14,
   },
   linkHighlight: {
     color: '#F4A261',
     fontWeight: '700',
   },
-  fullScreenCam: {
-    flex: 1,
+  fullScreenCam: { 
+    flex: 1, 
     backgroundColor: '#000',
   },
   camPermissionContainer: {
@@ -587,51 +573,40 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     textAlign: 'center',
-    marginBottom: 10,
-    lineHeight: 22,
   },
   camOverlay: {
     flex: 1,
-    backgroundColor: 'transparent',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 50,
+    paddingVertical: 40,
     paddingHorizontal: 20,
   },
   camCloseBtn: {
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
-  camBtnText: {
-    color: '#FFF7ED',
-    fontSize: 15,
+  camBtnText: { 
+    color: '#FFF7ED', 
+    fontSize: 14, 
     fontWeight: '700',
   },
   captureBtn: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 4,
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    borderWidth: 3,
     borderColor: '#FFF7ED',
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    marginBottom: 20,
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 4,
   },
   captureInnerCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: '#D95D39',
   },
 });
