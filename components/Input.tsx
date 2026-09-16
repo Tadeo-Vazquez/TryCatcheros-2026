@@ -35,9 +35,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     color: '#FFF7ED',
     fontSize: 14,
-    minHeight: 42,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 45, //los hice un poco mas altos para que la estetica se vea mejor.
+    marginBottom:20,
   },
   inputError: {
     borderColor: '#FF4D4D',

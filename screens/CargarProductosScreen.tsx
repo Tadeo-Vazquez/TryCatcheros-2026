@@ -175,13 +175,14 @@ export default function CargaProductosScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={() => (paso === 2 ? setPaso(1) : navigation.goBack())}>
-            <Ionicons name="arrow-back" size={20} color="#FFF" />
-          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.title}>Carga de {esCantinero ? 'Bebidas' : 'Comidas'}</Text>
             <Text style={styles.subtitle}>Paso {paso} de 2: {paso === 1 ? 'Fotos y Datos' : 'Tiempo y Precio'}</Text>
           </View>
+          <TouchableOpacity style={styles.backButton} onPress={() => (paso === 2 ? setPaso(1) : navigation.goBack())}>
+            <Ionicons name="log-out-outline" size={20} color="#FFF" />
+            {/* <Ionicons name="arrow-back" size={20} color="#FFF" /> */}
+          </TouchableOpacity>
         </View>
 
         {paso === 1 ? (
@@ -343,9 +344,10 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: '#3A160F',
+    height:400,
   },
   mainPhotoPlaceholder: {
-    height: 140,
+    height: 260,
     backgroundColor: '#0D0402',
     borderRadius: 8,
     justifyContent: 'center',
@@ -363,10 +365,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   arrowIcon: { backgroundColor: 'rgba(26, 8, 5, 0.8)', borderRadius: 16, padding: 4 },
-  thumbnailsRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginVertical: 8 },
+  thumbnailsRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginVertical: 8 },
   thumbnail: {
-    width: 44,
-    height: 44,
+    width: 60,
+    height: 60,
     backgroundColor: '#0D0402',
     borderRadius: 6,
     borderWidth: 1.5,
@@ -386,8 +388,9 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     justifyContent: 'center',
     alignItems: 'center',
+    height:40
   },
-  mediaButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 12 },
+  mediaButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
   inputGroupCompact: { marginBottom: 8 },
   label: { color: '#B38A76', fontSize: 11, fontWeight: 'bold', marginBottom: 3 },
   input: {
@@ -399,9 +402,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2E0C0A',
     fontSize: 14,
-    minHeight: 40,
+    minHeight: 50,
   },
-  textArea: { minHeight: 56, textAlignVertical: 'top' },
+  textArea: { minHeight: 130, textAlignVertical: 'top' },
   inputErrorBorder: { borderColor: '#FF5252', borderWidth: 1 },
   row: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   col: { flex: 1 },

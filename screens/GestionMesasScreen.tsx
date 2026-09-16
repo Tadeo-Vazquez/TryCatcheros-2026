@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Pressable, useWindowDimensions, Modal, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, Pressable, useWindowDimensions, Modal, Platform, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import * as ImagePicker from 'expo-image-picker';
@@ -12,6 +12,7 @@ import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { withLoading } from '@/services/loadingHelper';
 import { modalService } from '@/services/modal';
+import { useNavigation } from '@react-navigation/native';
 
 type Mesa = {
   id: string;
@@ -107,6 +108,7 @@ export default function GestionMesasScreen() {
   const [mesaQrSeleccionada, setMesaQrSeleccionada] = useState<number | null>(null);
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [errores, setErrores] = useState<{ numero?: string; comensales?: string; foto?: string }>({});
+  const navigation = useNavigation();
 
   const cargarMesas = useCallback(async (): Promise<Mesa[] | null> => {
     const { data, error } = await supabase
@@ -299,6 +301,11 @@ export default function GestionMesasScreen() {
             <Text style={styles.title}>Gestión de mesas</Text>
             <Text style={styles.subtitle}>Alta, disponibilidad y códigos QR</Text>
           </View>
+          <View>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
+              <Ionicons name="log-out-outline" size={28} color="#FFF" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.formCard}>
@@ -417,23 +424,24 @@ export default function GestionMesasScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40 },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40, justifyContent:'space-between' },
   logoIcon: { backgroundColor: '#3A160F', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#D37340' },
   titleContainer: { marginLeft: 15 },
   title: { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 13 },
   formCard: { backgroundColor: '#120503', borderRadius: 16, padding: 18, marginBottom: 25, borderWidth: 1, borderColor: '#3A160F' },
-  sectionTitle: { color: '#B38A76', fontSize: 11, fontWeight: 'bold', marginBottom: 15 },
+  sectionTitle: { color: '#B38A76', fontSize: 12, fontWeight: 'bold', marginBottom: 15 },
   accessDeniedText: { color: '#FFF7ED', fontSize: 18, textAlign: 'center', marginTop: 40 },
   errorText: { color: '#FF5252', fontSize: 11, marginTop: 4 },
-  label: { color: '#B38A76', fontSize: 11, fontWeight: 'bold', marginBottom: 7, marginTop: 10 },
+  label: { color: '#B38A76', fontSize: 14, fontWeight: 'bold', marginBottom: 7, marginTop: 10 },
   spacing: { marginTop: 16 },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 10 },
+  typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, width:'33%', height: 40, display:'flex', justifyContent:'center', alignItems:'center', flexGrow:1},
+  // typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 10 },
   typeChipActive: { backgroundColor: '#E59E55', borderColor: '#E59E55' },
-  typeChipText: { color: '#B38A76', fontSize: 11, fontWeight: 'bold' },
+  typeChipText: { color: '#B38A76', fontSize: 14, fontWeight: 'bold' },
   typeChipTextActive: { color: '#000' },
-  photoBox: { height: 170, backgroundColor: '#1A0805', borderWidth: 1.5, borderColor: '#3A160F', borderStyle: 'dashed', borderRadius: 10, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  photoBox: { height: 210, backgroundColor: '#1A0805', borderWidth: 1.5, borderColor: '#3A160F', borderStyle: 'dashed', borderRadius: 10, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   photoBoxError: { borderColor: '#FF5252' },
   photoPreview: { width: '100%', height: '100%', resizeMode: 'cover' },
   photoPlaceholder: { alignItems: 'center' },

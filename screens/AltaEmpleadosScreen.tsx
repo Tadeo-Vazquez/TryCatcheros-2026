@@ -11,6 +11,7 @@ import QRScannerModal from '../components/QRScannerModal';
 import { modalService } from '../services/modal';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/context/AuthContext';
+import { useNavigation } from '@react-navigation/native';
 
 export default function AltaEmpleadosScreen() {
   const { cerrarSesion } = useAuth();
@@ -26,6 +27,7 @@ export default function AltaEmpleadosScreen() {
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [scannerVisible, setScannerVisible] = useState(false);
   const { tomarFoto } = useLivePhoto();
+  const navigation = useNavigation();
 
   const mostrarMensaje = (title: string, message: string) => {
     modalService.show({
@@ -154,13 +156,13 @@ export default function AltaEmpleadosScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={cerrarSesion} style={{ paddingRight: 10 }}>
-            <Ionicons name="log-out-outline" size={28} color="#E59E55" style={{ transform: [{ scaleX: -1 }] }} />
-          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.title}>Alta de Empleados</Text>
             <Text style={styles.subtitle}>Perfil asignado: Cocinero (Dueño / Supervisor)</Text>
           </View>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
+            <Ionicons name="log-out-outline" size={28} color="#FFF" />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.avatarContainer}>
@@ -285,8 +287,9 @@ export default function AltaEmpleadosScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40 },
-  titleContainer: { marginLeft: 15 },
+  header: { flexDirection: 'row', alignItems: 'center',marginBottom: 20, marginTop: 40 },
+  // titleContainer: { marginRight: 60 },
+  titleContainer: { flex:1 },
   title: { color: '#FFF', fontSize: 22, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 12 },
   avatarContainer: { alignItems: 'center', marginBottom: 20 },
