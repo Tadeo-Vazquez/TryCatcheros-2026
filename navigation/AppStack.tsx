@@ -4,6 +4,7 @@ import HomeScreen from '../screens/HomeScreen';
 import AltaEmpleadosScreen from '../screens/AltaEmpleadosScreen';
 import CargarProductosScreen from '../screens/CargarProductosScreen';
 import GestionMesasScreen from '../screens/GestionMesasScreen';
+import GestionClientesScreen from '../screens/GestionClientesScreen';
 import type { AppStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
@@ -17,6 +18,7 @@ export default function AppStack() {
       <Stack.Screen name="GestionMesas" component={GestionMesasScreen} />
       <Stack.Screen name="AltaEmpleados" component={AltaEmpleadosScreen} />
       <Stack.Screen name="CargarProductos" component={CargarProductosScreen} />
+      <Stack.Screen name="GestionClientes" component={GestionClientesScreen} />
     </Stack.Navigator>
   );
 }

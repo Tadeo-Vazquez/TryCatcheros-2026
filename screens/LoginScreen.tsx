@@ -56,14 +56,33 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       
 
       if (data && data.length > 0) {
-        const usuarioLogueado = data[0];
-        guardarUsuario(usuarioLogueado);
-        console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+        let usuarioLogueado = data[0];
+        const esClienteRegistrado =
+          usuarioLogueado.perfil?.trim().toLowerCase() === 'cliente' ||
+          usuarioLogueado.perfil?.trim().toLowerCase() === 'cliente_registrado';
 
-        if (usuarioLogueado.perfil === 'cliente' && usuarioLogueado.estado_aprobacion !== 'aprobado') {
+        // La RPC de inicio de sesión no incluye el estado de aprobación.
+        // Se consulta el valor real antes de decidir si el cliente puede ingresar.
+        if (esClienteRegistrado && !usuarioLogueado.estado_aprobacion) {
+          const { data: estadoCliente, error: estadoError } = await supabase
+            .from('usuarios')
+            .select('estado_aprobacion')
+            .eq('id', usuarioLogueado.id)
+            .maybeSingle();
+
+          if (estadoError) throw estadoError;
+          usuarioLogueado = { ...usuarioLogueado, estado_aprobacion: estadoCliente?.estado_aprobacion };
+        }
+
+        const estadoAprobacion = usuarioLogueado.estado_aprobacion?.trim().toLowerCase();
+
+        if (esClienteRegistrado && estadoAprobacion !== 'aprobado') {
+        const cuentaRechazada = estadoAprobacion === 'rechazado';
         modalService.show({
-          title: 'Cuenta pendiente',
-          message: 'Tu cuenta está en estado pendiente de aprobación por el supervisor o dueño.',
+          title: cuentaRechazada ? 'Registro rechazado' : 'Cuenta pendiente',
+          message: cuentaRechazada
+            ? 'Tu registro fue rechazado por el dueño o supervisor. No puedes ingresar a la aplicación. Comunicate con el restaurante para obtener más información.'
+            : 'Tu cuenta está pendiente de aprobación por el dueño o supervisor.',
           confirmText: 'Entendido',
           showCancel: false,
           onConfirm: () => undefined,
@@ -71,9 +90,16 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         return;
         }
 
+        guardarUsuario(usuarioLogueado);
+        console.log(' Sesión iniciada con éxito:', usuarioLogueado);
+
+        const nombresPerfil: Record<string, string> = {
+          cliente_registrado: 'Cliente registrado',
+          cliente_anonimo: 'Cliente anónimo',
+        };
         modalService.show({
           title: '¡Bienvenido!',
-          message: `Hola ${usuarioLogueado.nombre}, ingresaste con el rol de ${usuarioLogueado.perfil}.`,
+          message: `Hola ${usuarioLogueado.nombre}, ingresaste como ${nombresPerfil[usuarioLogueado.perfil] || usuarioLogueado.perfil}.`,
           confirmText: 'Continuar',
           showCancel: false,
           onConfirm: () => undefined,
@@ -129,6 +155,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       <Text style={styles.linkText} onPress={() => navigation.navigate('Registro')}>
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
+      <Text style={styles.anonymousLink} onPress={() => navigation.navigate('RegistroAnonimo')}>
+        <Text style={styles.linkHighlight}>Ingresá como cliente anónimo</Text>
+      </Text>
       <Text style={styles.subtitle}>Ingresa con un rol de prueba</Text>
       <QuickAccessButton onSelectRole={handleSeleccion} />
     </LinearGradient>
@@ -168,6 +197,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 5,
     fontSize: 16,
+  },
+  anonymousLink: {
+    color: '#D9F4E7',
+    fontSize: 14,
+    marginTop: 14,
+    textAlign: 'center',
   },
   linkHighlight: {
     color: '#F4A261',
