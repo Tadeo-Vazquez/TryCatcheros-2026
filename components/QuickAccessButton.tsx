@@ -54,8 +54,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(90, 0, 0, 0.1)', // Se funde con el degradado del fondo
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    // borderBottomLeftRadius: 28,
-    // borderBottomRightRadius: 28,
     paddingVertical: 18,
     paddingHorizontal: 15,
     width: '100%',
