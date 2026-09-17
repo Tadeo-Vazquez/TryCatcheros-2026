@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Platform, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -14,7 +14,7 @@ import { useAuth } from '../lib/context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 
 export default function AltaEmpleadosScreen() {
-  const { cerrarSesion } = useAuth();
+  // const { cerrarSesion } = useAuth();
   const [rolUsuarioActivo] = useState<'dueño' | 'supervisor'>('dueño');
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
@@ -22,7 +22,7 @@ export default function AltaEmpleadosScreen() {
   const [cuil, setCuil] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [puesto] = useState('cocinero');
+  const [puesto, setPuesto] = useState('cocinero'); //puesto COCINERO por defecto para cumplir con la consigna #1. 
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [scannerVisible, setScannerVisible] = useState(false);
@@ -145,6 +145,9 @@ export default function AltaEmpleadosScreen() {
     setErrors({});
   };
 
+  //ROLES DE PRUEBA PARA PODER MAQUETAR, CAMBIAR POR LOS VALORES DE LA BASE DE SUPABASE
+  const ROLES = ['Dueño', 'Supervisor', 'Metre', 'Mozo', 'Cocinero', 'Cantinero', 'Cliente', 'Anonimo'];
+
   return (
     <LinearGradient colors={['#A35D19', '#5A1F15', '#2E0C0A']} style={styles.container}>
       <KeyboardAwareScrollView
@@ -240,11 +243,30 @@ export default function AltaEmpleadosScreen() {
           </View>
         </View>
 
+        {/* PILDORAS PARA ELEGIR PERFIL DE NUEVO EMPLEADO */}
+
         <View style={styles.inputGroupCompleto}>
-          <Text style={styles.label}>PERFIL ASIGNADO</Text>
-          <View style={styles.fixedRoleBox}>
-            <Text style={styles.fixedRoleText}>COCINERO</Text>
-          </View>
+          <Text style={styles.label}>PERFIL ASIGNADO *</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pillCarousel}
+          >
+            {ROLES.map((rol) => {
+              const seleccionado = puesto.toLowerCase() === rol.toLowerCase();
+              return (
+                <TouchableOpacity
+                  key={rol}
+                  style={[styles.pill, seleccionado && styles.pillSelected]}
+                  onPress={() => setPuesto(rol)}
+                >
+                  <Text style={[styles.pillText, seleccionado && styles.pillTextSelected]}>
+                    {rol}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         <View style={styles.inputGroupCompleto}>
@@ -310,4 +332,34 @@ const styles = StyleSheet.create({
   scanButtonText: { color: '#FFF', marginLeft: 8, fontWeight: 'bold', fontSize: 14 },
   submitButton: { backgroundColor: '#E59E55', padding: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 10 },
   submitButtonText: { color: '#000', fontSize: 15, fontWeight: 'bold' },
+
+
+    pillCarousel: {
+    paddingVertical: 4,
+    paddingRight: 10,
+    gap: 8,
+  },
+  pill: {
+    width: 110,           // ancho fijo — ajustá el número si "Supervisor" no entra en una línea
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: '#120503',
+    borderWidth: 1,
+    borderColor: '#3A160F',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  pillSelected: {
+    backgroundColor: '#E59E55',
+    borderColor: '#E59E55',
+  },
+  pillText: {
+    color: '#B38A76',
+    fontSize: 12,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  pillTextSelected: {
+    color: '#000',
+  },
 });
