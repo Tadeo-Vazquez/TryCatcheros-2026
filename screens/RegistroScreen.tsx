@@ -22,6 +22,7 @@ import LoadingOverlay from '@/components/LoadingOverlay';
 import DniScannerModal from '@/components/DniScannerModal';
 import { modalService } from '@/services/modal';
 import { subirFotoPerfil } from '@/services/uploadImage';
+import { enviarMailRegistroPendiente } from '@/services/email';
 import type { DatosDni } from '@/utils/validations';
 
 type RegistroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Registro'>;
@@ -225,6 +226,9 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
         p_estado_aprobacion: 'pendiente',
       });
       if (error) throw error;
+      void enviarMailRegistroPendiente(email.trim(), `${nombre.trim()} ${apellido.trim()}`).catch((mailError: unknown) => {
+        console.error('No se pudo enviar el mail de registro pendiente:', mailError);
+      });
       modalService.show({
         title: '¡Registro exitoso!',
         message: 'Tu cuenta está pendiente de aprobación por el supervisor.',
