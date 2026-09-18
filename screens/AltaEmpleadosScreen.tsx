@@ -13,16 +13,28 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
 
+// Lista de roles exclusivos para el equipo de trabajo con su valor exacto de BD
+const ROLES_EMPLEADOS = [
+  { label: 'Dueño', value: 'dueño' },
+  { label: 'Supervisor', value: 'supervisor' },
+  { label: 'Metre', value: 'metre' },
+  { label: 'Mozo', value: 'mozo' },
+  { label: 'Cocinero', value: 'cocinero' },
+  { label: 'Cantinero', value: 'cantinero' },
+];
+
 export default function AltaEmpleadosScreen() {
-  // const { cerrarSesion } = useAuth();
-  const [rolUsuarioActivo] = useState<'dueño' | 'supervisor'>('dueño');
+  const { usuario } = useAuth();
+  const perfilActivo = usuario?.perfil?.toLowerCase() || '';
+  const rolValido = perfilActivo === 'dueño' || perfilActivo === 'dueno' || perfilActivo === 'supervisor';
+
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [dni, setDni] = useState('');
   const [cuil, setCuil] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [puesto, setPuesto] = useState('cocinero'); //puesto COCINERO por defecto para cumplir con la consigna #1. 
+  const [puesto, setPuesto] = useState('cocinero'); // Valor inicial en minúscula coincidente con el ENUM
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [scannerVisible, setScannerVisible] = useState(false);
@@ -77,62 +89,65 @@ export default function AltaEmpleadosScreen() {
   };
 
   const validarYRegistrar = async () => {
-  if (rolUsuarioActivo !== 'dueño' && rolUsuarioActivo !== 'supervisor') {
-    mostrarMensaje('Acceso Denegado', 'Solo Dueño o Supervisor pueden dar de alta a un empleado.');
-    return;
-  }
+    // Si no cuenta con el usuario en sesión activa, verificamos con fallback permisivo para pruebas
+    if (usuario && !rolValido) {
+      mostrarMensaje('Acceso Denegado', 'Solo Dueño o Supervisor pueden dar de alta a un empleado.');
+      return;
+    }
 
-  if (!validarFormulario()) {
-    mostrarMensaje('Campos Inválidos', 'Por favor revise todos los campos marcados en rojo.');
-    return;
-  }
+    if (!validarFormulario()) {
+      mostrarMensaje('Campos Inválidos', 'Por favor revise todos los campos marcados en rojo.');
+      return;
+    }
 
-  const uriConfirmada = fotoUri as string;
+    const uriConfirmada = fotoUri as string;
 
-  try {
-    mostrarMensaje('Procesando...', 'Registrando empleado y subiendo foto...');
+    try {
+      mostrarMensaje('Procesando...', 'Registrando empleado y subiendo foto...');
 
-    // 1. Subir imagen a Supabase Storage (en el bucket 'fotos-usuarios' bajo carpeta 'empleados')
-    const fotoPath = `empleados/${Date.now()}_${dni.trim()}.jpg`;
-    const archivoFoto = new File(uriConfirmada);
-    const base64 = await archivoFoto.base64();
+      //Subir imagen a Supabase Storage (bucket 'fotos-usuarios' en la carpeta 'empleados')
+      const fotoPath = `empleados/${Date.now()}_${dni.trim()}.jpg`;
+      const archivoFoto = new File(uriConfirmada);
+      const base64 = await archivoFoto.base64();
 
-    const { error: storageError } = await supabase.storage
-      .from('fotos-usuarios')
-      .upload(fotoPath, decode(base64), {
-        contentType: 'image/jpeg',
-        upsert: true,
+      const { error: storageError } = await supabase.storage
+        .from('fotos-usuarios')
+        .upload(fotoPath, decode(base64), {
+          contentType: 'image/jpeg',
+          upsert: true,
+        });
+
+      if (storageError) throw new Error(`Error al subir imagen: ${storageError.message}`);
+
+      const { data: urlData } = supabase.storage
+        .from('fotos-usuarios')
+        .getPublicUrl(fotoPath);
+
+      //Registrar usuario mediante RPC en public.usuarios con el rol seleccionado
+      const { error: dbError } = await supabase.rpc('registrar_usuario', {
+        p_nombre: nombre.trim(),
+        p_apellido: apellido.trim(),
+        p_dni: dni.trim(),
+        p_cuil: cuil.trim(),
+        p_email: email.trim(),
+        p_password: password.trim(),
+        p_perfil: puesto, //  Se envía el valor seleccionado (ej: 'cocinero', 'mozo', 'metre')
+        p_foto_url: urlData.publicUrl,
+        p_estado_aprobacion: 'aprobado',
       });
 
-    if (storageError) throw new Error(`Error al subir imagen: ${storageError.message}`);
+      if (dbError) throw new Error(`Error en base de datos: ${dbError.message}`);
 
-    const { data: urlData } = supabase.storage
-      .from('fotos-usuarios')
-      .getPublicUrl(fotoPath);
-
-    const { error: dbError } = await supabase.rpc('registrar_usuario', {
-      p_nombre: nombre.trim(),
-      p_apellido: apellido.trim(),
-      p_dni: dni.trim(),
-      p_cuil: cuil.trim(),
-      p_email: email.trim(),
-      p_password: password.trim(),
-      p_perfil: puesto, 
-      p_foto_url: urlData.publicUrl,
-      p_estado_aprobacion: 'aprobado', // Los empleados dados de alta por supervisor/dueño entran aprobados
-    });
-
-    if (dbError) throw new Error(`Error en base de datos: ${dbError.message}`);
-
-    mostrarMensaje(
-      '¡Empleado Registrado!',
-      `El ${puesto} ${nombre.trim()} ${apellido.trim()} fue dado de alta con éxito.`
-    );
-    limpiarFormulario();
-  } catch (error: any) {
-    mostrarMensaje('Error de Registro', error.message || 'Ocurrió un error inesperado.');
-  }
-};
+      const nombreRolSeleccionado = ROLES_EMPLEADOS.find((r) => r.value === puesto)?.label || puesto;
+      mostrarMensaje(
+        '¡Empleado Registrado!',
+        `El ${nombreRolSeleccionado} ${nombre.trim()} ${apellido.trim()} fue dado de alta con éxito.`
+      );
+      limpiarFormulario();
+    } catch (error: any) {
+      mostrarMensaje('Error de Registro', error.message || 'Ocurrió un error inesperado.');
+    }
+  };
 
   const limpiarFormulario = () => {
     setNombre('');
@@ -142,11 +157,11 @@ export default function AltaEmpleadosScreen() {
     setEmail('');
     setPassword('');
     setFotoUri(null);
+    setPuesto('cocinero');
     setErrors({});
   };
 
-  //ROLES DE PRUEBA PARA PODER MAQUETAR, CAMBIAR POR LOS VALORES DE LA BASE DE SUPABASE
-  const ROLES = ['Dueño', 'Supervisor', 'Metre', 'Mozo', 'Cocinero', 'Cantinero', 'Cliente', 'Anonimo'];
+  const rolActualTexto = ROLES_EMPLEADOS.find((r) => r.value === puesto)?.label || 'Cocinero';
 
   return (
     <LinearGradient colors={['#A35D19', '#5A1F15', '#2E0C0A']} style={styles.container}>
@@ -161,16 +176,19 @@ export default function AltaEmpleadosScreen() {
         <View style={styles.header}>
           <View style={styles.titleContainer}>
             <Text style={styles.title}>Alta de Empleados</Text>
-            <Text style={styles.subtitle}>Perfil asignado: Cocinero (Dueño / Supervisor)</Text>
+            <Text style={styles.subtitle}>Rol asignado: {rolActualTexto}</Text>
           </View>
           <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
-            <Ionicons name="log-out-outline" size={28} color="#FFF" />
+            <Ionicons name="arrow-back" size={26} color="#FFF" />
           </TouchableOpacity>
         </View>
 
         <View style={styles.avatarContainer}>
           <Text style={styles.label}>FOTO PERSONAL (DESDE DISPOSITIVO) *</Text>
-          <TouchableOpacity style={[styles.avatarPlaceholder, errors.foto ? styles.inputError : null]} onPress={handleTomarFoto}>
+          <TouchableOpacity
+            style={[styles.avatarPlaceholder, errors.foto ? styles.inputError : null]}
+            onPress={handleTomarFoto}
+          >
             {fotoUri ? (
               <Image source={{ uri: fotoUri }} style={styles.photoPreview} />
             ) : (
@@ -243,8 +261,7 @@ export default function AltaEmpleadosScreen() {
           </View>
         </View>
 
-        {/* PILDORAS PARA ELEGIR PERFIL DE NUEVO EMPLEADO */}
-
+        {/* Carrusel horizontal de Pills */}
         <View style={styles.inputGroupCompleto}>
           <Text style={styles.label}>PERFIL ASIGNADO *</Text>
           <ScrollView
@@ -252,16 +269,16 @@ export default function AltaEmpleadosScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.pillCarousel}
           >
-            {ROLES.map((rol) => {
-              const seleccionado = puesto.toLowerCase() === rol.toLowerCase();
+            {ROLES_EMPLEADOS.map((rol) => {
+              const seleccionado = puesto === rol.value;
               return (
                 <TouchableOpacity
-                  key={rol}
+                  key={rol.value}
                   style={[styles.pill, seleccionado && styles.pillSelected]}
-                  onPress={() => setPuesto(rol)}
+                  onPress={() => setPuesto(rol.value)}
                 >
                   <Text style={[styles.pillText, seleccionado && styles.pillTextSelected]}>
-                    {rol}
+                    {rol.label}
                   </Text>
                 </TouchableOpacity>
               );
@@ -297,7 +314,7 @@ export default function AltaEmpleadosScreen() {
         </View>
 
         <TouchableOpacity style={styles.submitButton} onPress={validarYRegistrar}>
-          <Text style={styles.submitButtonText}>Registrar Empleado (Cocinero)</Text>
+          <Text style={styles.submitButtonText}>Registrar {rolActualTexto}</Text>
         </TouchableOpacity>
 
         <QRScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScan={handleEscaneo} />
@@ -309,9 +326,8 @@ export default function AltaEmpleadosScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'center',marginBottom: 20, marginTop: 40 },
-  // titleContainer: { marginRight: 60 },
-  titleContainer: { flex:1 },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40 },
+  titleContainer: { flex: 1 },
   title: { color: '#FFF', fontSize: 22, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 12 },
   avatarContainer: { alignItems: 'center', marginBottom: 20 },
@@ -326,21 +342,18 @@ const styles = StyleSheet.create({
   input: { backgroundColor: '#120503', color: '#FFF', padding: 14, borderRadius: 8, borderWidth: 1, borderColor: '#3A160F' },
   inputError: { borderColor: '#FF5252' },
   errorText: { color: '#FF5252', fontSize: 11, marginTop: 4 },
-  fixedRoleBox: { backgroundColor: '#2B130E', padding: 14, borderRadius: 8, borderWidth: 1, borderColor: '#E59E55', alignItems: 'center' },
-  fixedRoleText: { color: '#E59E55', fontWeight: 'bold', fontSize: 13, letterSpacing: 1 },
   scanButton: { backgroundColor: '#16283B', flexDirection: 'row', padding: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 20, borderWidth: 1, borderColor: '#233D59' },
   scanButtonText: { color: '#FFF', marginLeft: 8, fontWeight: 'bold', fontSize: 14 },
   submitButton: { backgroundColor: '#E59E55', padding: 16, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 10 },
   submitButtonText: { color: '#000', fontSize: 15, fontWeight: 'bold' },
-
-
-    pillCarousel: {
+  pillCarousel: {
     paddingVertical: 4,
     paddingRight: 10,
     gap: 8,
   },
   pill: {
-    width: 110,           // ancho fijo — ajustá el número si "Supervisor" no entra en una línea
+    minWidth: 100,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
     backgroundColor: '#120503',
