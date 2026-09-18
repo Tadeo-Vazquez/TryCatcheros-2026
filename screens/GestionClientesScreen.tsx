@@ -20,6 +20,7 @@ import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
+import { enviarMailRegistroAprobado } from '../services/email';
 
 type Cliente = {
   id: string;
@@ -92,6 +93,11 @@ export default function GestionClientesScreen() {
             .eq('perfil', 'cliente_registrado');
 
           if (error) throw error;
+          if (estado === 'aprobado') {
+            void enviarMailRegistroAprobado(cliente.email, `${cliente.nombre} ${cliente.apellido}`).catch((mailError: unknown) => {
+              console.error('No se pudo enviar el mail de aprobación:', mailError);
+            });
+          }
           setClientes((actuales) =>
             actuales.map((actual) =>
               actual.id === cliente.id ? { ...actual, estado_aprobacion: estado } : actual,
