@@ -144,7 +144,7 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
           }}
           error={errorNombre}
         />
-        <Button titulo="Ingresar como cliente anónimo" onPress={registrarAnonimo} />
+        <Button titulo="Ingresar como invitado" onPress={registrarAnonimo} />
       </View>
       <Text style={styles.footerLink} onPress={() => navigation.navigate('Registro')}>
         ¿Querés registrarte? <Text style={styles.highlight}>Crear cuenta</Text>

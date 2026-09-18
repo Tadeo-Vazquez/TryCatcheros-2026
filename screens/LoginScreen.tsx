@@ -156,7 +156,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
         ¿No tienes cuenta? <Text style={styles.linkHighlight}>Regístrate aquí</Text>
       </Text>
       <Text style={styles.anonymousLink} onPress={() => navigation.navigate('RegistroAnonimo')}>
-        <Text style={styles.linkHighlight}>Ingresá como cliente anónimo</Text>
+        <Text style={styles.linkHighlight}>Ingresá como invitado</Text>
       </Text>
       <Text style={styles.subtitle}>Ingresa con un rol de prueba</Text>
       <QuickAccessButton onSelectRole={handleSeleccion} />
