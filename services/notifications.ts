@@ -1,0 +1,134 @@
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { supabase } from '../lib/supabase';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
+
+export async function registrarDispositivoParaNotificaciones(usuarioId: string) {
+  if (!Device.isDevice) {
+    throw new Error('Las notificaciones push requieren un dispositivo físico.');
+  }
+
+  const permisosActuales = await Notifications.getPermissionsAsync();
+  let estadoPermiso = permisosActuales.status;
+
+  if (estadoPermiso !== 'granted') {
+    const permisosSolicitados = await Notifications.requestPermissionsAsync();
+    estadoPermiso = permisosSolicitados.status;
+  }
+
+  if (estadoPermiso !== 'granted') {
+    throw new Error('El permiso para recibir notificaciones fue rechazado.');
+  }
+
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('default', {
+      name: 'Notificaciones',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250, 250, 250],
+      sound: 'default',
+    });
+  }
+
+  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+  if (!projectId) {
+    throw new Error('No se encontró el projectId de Expo.');
+  }
+
+  const token = await Notifications.getExpoPushTokenAsync({ projectId });
+  const plataforma = Platform.OS === 'ios' ? 'ios' : 'android';
+
+  const { error } = await supabase
+    .from('dispositivos_notificaciones')
+    .upsert(
+      {
+        usuario_id: usuarioId,
+        expo_push_token: token.data,
+        plataforma,
+        activo: true,
+        actualizado_en: new Date().toISOString(),
+      },
+      { onConflict: 'expo_push_token' },
+    );
+
+  if (error) throw error;
+
+  return token.data;
+}
+
+type DatosPush = {
+  titulo: string;
+  mensaje: string;
+  datos?: Record<string, string>;
+};
+
+async function enviarPush(tokens: string[], datosPush: DatosPush) {
+  if (tokens.length === 0) return;
+
+  const mensajes = tokens.map((token) => ({
+    to: token,
+    sound: 'default',
+    title: datosPush.titulo,
+    body: datosPush.mensaje,
+    data: datosPush.datos,
+  }));
+
+  const response = await fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(mensajes),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Expo Push devolvió ${response.status}: ${await response.text()}`);
+  }
+}
+
+export async function notificarPerfiles(perfiles: string[], datosPush: DatosPush) {
+  const { data: usuarios, error: usuariosError } = await supabase
+    .from('usuarios')
+    .select('id')
+    .in('perfil', perfiles);
+
+  if (usuariosError) throw usuariosError;
+
+  const ids = (usuarios ?? []).map((usuario) => usuario.id);
+  if (ids.length === 0) return;
+
+  const { data: dispositivos, error: dispositivosError } = await supabase
+    .from('dispositivos_notificaciones')
+    .select('expo_push_token')
+    .in('usuario_id', ids)
+    .eq('activo', true);
+
+  if (dispositivosError) throw dispositivosError;
+
+  await enviarPush(
+    (dispositivos ?? []).map((dispositivo) => dispositivo.expo_push_token),
+    datosPush,
+  );
+}
+
+export async function notificarUsuario(usuarioId: string, datosPush: DatosPush) {
+  const { data: dispositivos, error } = await supabase
+    .from('dispositivos_notificaciones')
+    .select('expo_push_token')
+    .eq('usuario_id', usuarioId)
+    .eq('activo', true);
+
+  if (error) throw error;
+
+  await enviarPush(
+    (dispositivos ?? []).map((dispositivo) => dispositivo.expo_push_token),
+    datosPush,
+  );
+}

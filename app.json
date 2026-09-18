@@ -23,6 +23,7 @@
       "package": "com.tadeovazquez06.TryCatcheros2026"
     },
     "plugins": [
+      "expo-notifications",
       [
         "expo-splash-screen",
         {

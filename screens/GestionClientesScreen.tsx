@@ -21,6 +21,7 @@ import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
 import { enviarMailRegistroAprobado } from '../services/email';
+import { notificarUsuario } from '../services/notifications';
 
 type Cliente = {
   id: string;
@@ -94,6 +95,13 @@ export default function GestionClientesScreen() {
 
           if (error) throw error;
           if (estado === 'aprobado') {
+            void notificarUsuario(cliente.id, {
+              titulo: 'Registro aprobado',
+              mensaje: 'Tu registro fue aprobado. Ya podés ingresar a la aplicación.',
+              datos: { tipo: 'registro_aprobado' },
+            }).catch((notificationError: unknown) => {
+              console.warn('No se pudo enviar la notificación de aprobación:', notificationError);
+            });
             void enviarMailRegistroAprobado(cliente.email, `${cliente.nombre} ${cliente.apellido}`).catch((mailError: unknown) => {
               console.error('No se pudo enviar el mail de aprobación:', mailError);
             });
