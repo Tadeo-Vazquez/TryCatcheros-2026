@@ -15,13 +15,17 @@
       "package": "com.trycatcheros.app",
       "softwareKeyboardLayoutMode": "pan",
       "predictiveBackGestureEnabled": false,
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon-apk.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": [
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon-spinner.png",
+          "icon": "./assets/images/icon-apk.png",
           "color": "#197B7D",
           "sounds": [
             "./assets/sonidos/notificacion.wav"
