@@ -131,7 +131,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 
       {/* Formulario */}
       <View style={styles.form}>
-        <Input
+        <Input style={{ paddingHorizontal: 10 }}
           etiqueta="Correo electrónico"
           placeholder="ejemplo@restaurante.com"
           value={email}
@@ -140,7 +140,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           autoCapitalize="none"
         />
 
-        <Input
+        <Input style={{ paddingHorizontal: 10 }}
           etiqueta="Contraseña"
           placeholder="••••••••"
           value={password}
