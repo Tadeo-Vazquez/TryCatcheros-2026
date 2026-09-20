@@ -14,6 +14,10 @@ Notifications.setNotificationHandler({
 });
 
 export async function registrarDispositivoParaNotificaciones(usuarioId: string) {
+  if (!usuarioId) {
+    throw new Error('No se recibió el ID del usuario para registrar el dispositivo.');
+  }
+
   if (!Device.isDevice) {
     throw new Error('Las notificaciones push requieren un dispositivo físico.');
   }
@@ -45,6 +49,10 @@ export async function registrarDispositivoParaNotificaciones(usuarioId: string) 
   }
 
   const token = await Notifications.getExpoPushTokenAsync({ projectId });
+  if (!token.data) {
+    throw new Error('Expo no devolvió un token de notificaciones.');
+  }
+
   const plataforma = Platform.OS === 'ios' ? 'ios' : 'android';
 
   const { error } = await supabase
@@ -60,7 +68,12 @@ export async function registrarDispositivoParaNotificaciones(usuarioId: string) 
       { onConflict: 'expo_push_token' },
     );
 
-  if (error) throw error;
+  if (error) {
+    throw new Error(
+      `No se pudo insertar el dispositivo en Supabase: ${error.message} ` +
+      `(código: ${error.code ?? 'sin código'})`,
+    );
+  }
 
   return token.data;
 }
@@ -90,6 +103,14 @@ async function enviarPush(tokens: string[], datosPush: DatosPush) {
 
   if (!response.ok) {
     throw new Error(`Expo Push devolvió ${response.status}: ${await response.text()}`);
+  }
+
+  const resultado = await response.json() as {
+    data?: { status?: string; message?: string; details?: { error?: string } }[];
+  };
+  const errores = (resultado.data ?? []).filter((ticket) => ticket.status === 'error');
+  if (errores.length > 0) {
+    throw new Error(`Expo rechazó la notificación: ${JSON.stringify(errores)}`);
   }
 }
 
