@@ -23,6 +23,14 @@
     },
     "plugins": [
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enablePngCrunchInReleaseBuilds": false
+          }
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/images/icon-apk.png",
