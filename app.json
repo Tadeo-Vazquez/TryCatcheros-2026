@@ -5,7 +5,7 @@
     "slug": "TryCatcheros-2026",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon-spinner.png",
+    "icon": "./assets/images/icon-apk.png",
     "scheme": "trycatcheros2026",
     "userInterfaceStyle": "light",
     "ios": {
@@ -14,10 +14,20 @@
     "android": {
       "package": "com.trycatcheros.app",
       "softwareKeyboardLayoutMode": "pan",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon-spinner.png",
+          "color": "#197B7D",
+          "sounds": [
+            "./assets/sonidos/notificacion.wav"
+          ]
+        }
+      ],
       [
         "expo-splash-screen",
         {

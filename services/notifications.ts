@@ -39,7 +39,7 @@ export async function registrarDispositivoParaNotificaciones(usuarioId: string) 
       name: 'Notificaciones',
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
-      sound: 'default',
+      sound: 'notificacion'
     });
   }
 
