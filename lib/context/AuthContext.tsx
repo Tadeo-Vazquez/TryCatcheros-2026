@@ -1,4 +1,6 @@
 import React, { ReactNode, createContext, useContext, useState } from 'react';
+import { useEffect } from 'react';
+import { registrarDispositivoParaNotificaciones } from '../../src/services/notifications';
 //estos son los datos que devuelve supabase al iniciar sesión
 export interface Usuario {
     id: string
@@ -21,6 +23,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({children}: {children: ReactNode}){
 
     const [usuario,SetUsuario] = useState<Usuario|null>(null);
+
+    useEffect(() => {
+        if (!usuario?.id) return;
+
+        void registrarDispositivoParaNotificaciones(usuario.id).catch((error: unknown) => {
+            console.warn('No se pudo registrar el dispositivo para notificaciones:', error);
+        });
+    }, [usuario?.id]);
 
     const guardarUsuario = (nuevoUsuario : Usuario) => {
         SetUsuario(nuevoUsuario);

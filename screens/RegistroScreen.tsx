@@ -23,6 +23,7 @@ import DniScannerModal from '@/components/DniScannerModal';
 import { modalService } from '@/services/modal';
 import { subirFotoPerfil } from '@/services/uploadImage';
 import { enviarMailRegistroPendiente } from '@/services/email';
+import { notificarPerfiles, registrarDispositivoParaNotificaciones } from '@/src/services/notifications';
 import type { DatosDni } from '@/utils/validations';
 
 type RegistroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Registro'>;
@@ -226,6 +227,19 @@ export default function RegistroScreen({ navigation }: RegistroScreenProps) {
         p_estado_aprobacion: 'pendiente',
       });
       if (error) throw error;
+      const usuarioCreado = Array.isArray(data) ? data[0] : data;
+      if (usuarioCreado?.id) {
+        void registrarDispositivoParaNotificaciones(usuarioCreado.id).catch((notificationError: unknown) => {
+          console.warn('No se pudo registrar el dispositivo del cliente:', notificationError);
+        });
+      }
+      void notificarPerfiles(['dueño', 'dueno', 'supervisor'], {
+        titulo: 'Nuevo cliente pendiente',
+        mensaje: `${nombre.trim()} ${apellido.trim()} espera aprobación.`,
+        datos: { tipo: 'cliente_pendiente' },
+      }).catch((notificationError: unknown) => {
+        console.warn('No se pudo notificar el nuevo registro:', notificationError);
+      });
       void enviarMailRegistroPendiente(email.trim(), `${nombre.trim()} ${apellido.trim()}`).catch((mailError: unknown) => {
         console.error('No se pudo enviar el mail de registro pendiente:', mailError);
       });

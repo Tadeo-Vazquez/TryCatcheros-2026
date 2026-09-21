@@ -1,10 +1,11 @@
 {
   "expo": {
+    "owner": "tadeovazquez06",
     "name": "La Estancia Argentina",
     "slug": "TryCatcheros-2026",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon-spinner.png",
+    "icon": "./assets/images/icon-apk.png",
     "scheme": "trycatcheros2026",
     "userInterfaceStyle": "light",
     "ios": {
@@ -13,9 +14,32 @@
     "android": {
       "package": "com.trycatcheros.app",
       "softwareKeyboardLayoutMode": "pan",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon-apk.png",
+        "backgroundColor": "#000000"
+      }
     },
     "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enablePngCrunchInReleaseBuilds": false
+          }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon-apk.png",
+          "color": "#197B7D",
+          "sounds": [
+            "./assets/sonidos/notificacion.wav"
+          ]
+        }
+      ],
       [
         "expo-splash-screen",
         {
