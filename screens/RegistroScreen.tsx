@@ -23,7 +23,7 @@ import DniScannerModal from '@/components/DniScannerModal';
 import { modalService } from '@/services/modal';
 import { subirFotoPerfil } from '@/services/uploadImage';
 import { enviarMailRegistroPendiente } from '@/services/email';
-import { notificarPerfiles, registrarDispositivoParaNotificaciones } from '@/services/notifications';
+import { notificarPerfiles, registrarDispositivoParaNotificaciones } from '@/src/services/notifications';
 import type { DatosDni } from '@/utils/validations';
 
 type RegistroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Registro'>;

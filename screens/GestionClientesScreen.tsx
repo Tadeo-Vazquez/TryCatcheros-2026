@@ -21,7 +21,7 @@ import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
 import { enviarMailRegistroAprobado } from '../services/email';
-import { notificarUsuario } from '../services/notifications';
+import { notificarUsuario } from '../src/services/notifications';
 
 type Cliente = {
   id: string;

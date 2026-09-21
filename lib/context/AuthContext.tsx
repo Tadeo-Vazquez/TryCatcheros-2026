@@ -1,6 +1,6 @@
 import React, { ReactNode, createContext, useContext, useState } from 'react';
 import { useEffect } from 'react';
-import { registrarDispositivoParaNotificaciones } from '../../services/notifications';
+import { registrarDispositivoParaNotificaciones } from '../../src/services/notifications';
 //estos son los datos que devuelve supabase al iniciar sesión
 export interface Usuario {
     id: string
