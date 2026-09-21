@@ -10,7 +10,7 @@ import AppModal from './components/AppModal';
 import LoadingProvider from './components/LoadingProvider';
 import AppNavigation from './navigation';
 import { AuthProvider } from './lib/context/AuthContext';
-import { registerForPushNotificationsAsync } from './src/services/notifications';
+import { registerForPushNotificationsAsync, setupNotificationHandler } from './src/services/notifications';
 
 
 // Mantiene visible la splash nativa de Expo mientras se monta la aplicación.
@@ -28,6 +28,10 @@ export default function App() {
   useEffect(() => {
     // Oculta la splash nativa para permitir que se vea la splash animada propia.
     void SplashScreen.hideAsync();
+  }, []);
+
+  useEffect(() => {
+    setupNotificationHandler();
   }, []);
 
   useEffect(() => {

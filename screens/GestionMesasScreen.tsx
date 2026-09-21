@@ -13,6 +13,8 @@ import { Input } from '@/components/Input';
 import { withLoading } from '@/services/loadingHelper';
 import { modalService } from '@/services/modal';
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { AppStackParamList } from '../navigation/types';
 
 type Mesa = {
   id: string;
@@ -108,7 +110,7 @@ export default function GestionMesasScreen() {
   const [mesaQrSeleccionada, setMesaQrSeleccionada] = useState<number | null>(null);
   const [mesas, setMesas] = useState<Mesa[]>([]);
   const [errores, setErrores] = useState<{ numero?: string; comensales?: string; foto?: string }>({});
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
   const cargarMesas = useCallback(async (): Promise<Mesa[] | null> => {
     const { data, error } = await supabase
@@ -363,6 +365,16 @@ export default function GestionMesasScreen() {
           <Button titulo="Dar de alta mesa" onPress={handleCrearMesa} style={styles.spacing} />
         </View>
 
+        <View style={styles.formCard}>
+          <Text style={styles.sectionTitle}>INGRESO AL LOCAL</Text>
+          <Text style={styles.label}>QR para imprimir y colocar en la entrada</Text>
+          <View style={styles.entradaQr}>
+            <QRCode value="trycatcheros:entrada" size={190} />
+            <Text style={styles.qrCaption}>Al escanearlo, el cliente solicita una mesa</Text>
+          </View>
+          <Button titulo="Ver QR de entrada" onPress={() => navigation.navigate('CodigoIngreso')} style={styles.spacing} />
+        </View>
+
         <Text style={styles.listTitle}>MESAS REGISTRADAS ({mesas.length})</Text>
         {mesas.length === 0 ? (
           <Text style={styles.label}>Todavía no hay mesas registradas.</Text>
@@ -430,6 +442,7 @@ const styles = StyleSheet.create({
   title: { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 13 },
   formCard: { backgroundColor: '#120503', borderRadius: 16, padding: 18, marginBottom: 25, borderWidth: 1, borderColor: '#3A160F' },
+  entradaQr: { alignItems: 'center', backgroundColor: '#FFF', borderRadius: 10, padding: 15 },
   sectionTitle: { color: '#B38A76', fontSize: 12, fontWeight: 'bold', marginBottom: 15 },
   accessDeniedText: { color: '#FFF7ED', fontSize: 18, textAlign: 'center', marginTop: 40 },
   errorText: { color: '#FF5252', fontSize: 11, marginTop: 4 },

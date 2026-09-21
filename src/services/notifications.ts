@@ -1,12 +1,29 @@
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
-const isExpoGo = Constants.appOwnership === 'expo';
+// Helper centralizado para verificar soporte de manera segura
+export function isNotificationsSupported(): boolean {
+  if (Platform.OS === 'web') return false;
+  
+  try {
+    // Si la app corre en Expo Go, desactivamos las notificaciones
+    if (isRunningInExpoGo()) return false;
+  } catch {
+    // Fallback por si la función no está disponible en versiones antiguas
+    if (Constants.appOwnership === 'expo') return false;
+  }
 
-if (!isExpoGo) {
+  return true;
+}
+
+// Inicializador seguro: Llámalo dentro de tu useEffect principal en App.tsx o _layout.tsx
+export function setupNotificationHandler() {
+  if (!isNotificationsSupported()) return;
+
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldPlaySound: true,
@@ -18,13 +35,14 @@ if (!isExpoGo) {
 }
 
 export async function registerForPushNotificationsAsync() {
-  if (isExpoGo) {
-    console.log('Push Notifications desactivadas en desarrollo local (Expo Go)');
+  if (!isNotificationsSupported()) {
+    console.log('[Push] Notificaciones desactivadas (Entorno no soportado o Expo Go).');
     return null;
   }
 
   if (!Device.isDevice) {
-    throw new Error('Las notificaciones push requieren un dispositivo físico.');
+    console.warn('[Push] Se requiere un dispositivo físico para recibir notificaciones.');
+    return null;
   }
 
   const permisosActuales = await Notifications.getPermissionsAsync();
@@ -36,7 +54,8 @@ export async function registerForPushNotificationsAsync() {
   }
 
   if (estadoPermiso !== 'granted') {
-    throw new Error('El permiso para recibir notificaciones fue rechazado.');
+    console.warn('[Push] Permisos de notificación denegados.');
+    return null;
   }
 
   if (Platform.OS === 'android') {
@@ -50,21 +69,25 @@ export async function registerForPushNotificationsAsync() {
 
   const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
   if (!projectId) {
-    throw new Error('No se encontró el projectId de Expo.');
+    console.error('[Push] No se encontró el projectId de Expo en app.json.');
+    return null;
   }
 
-  const token = await Notifications.getExpoPushTokenAsync({ projectId });
-  if (!token.data) {
-    throw new Error('Expo no devolvió un token de notificaciones.');
+  try {
+    const token = await Notifications.getExpoPushTokenAsync({ projectId });
+    return token.data ?? null;
+  } catch (error) {
+    console.error('[Push] Error al obtener el token:', error);
+    return null;
   }
-
-  return token.data;
 }
 
 export async function registrarDispositivoParaNotificaciones(usuarioId: string) {
   if (!usuarioId) {
     throw new Error('No se recibió el ID del usuario para registrar el dispositivo.');
   }
+
+  if (!isNotificationsSupported()) return null;
 
   const token = await registerForPushNotificationsAsync();
   if (!token) return null;
@@ -101,7 +124,7 @@ export type DatosPush = {
 };
 
 async function enviarPush(tokens: string[], datosPush: DatosPush) {
-  if (tokens.length === 0 || isExpoGo) return;
+  if (tokens.length === 0 || !isNotificationsSupported()) return;
 
   const mensajes = tokens.map((token) => ({
     to: token,
@@ -131,6 +154,8 @@ async function enviarPush(tokens: string[], datosPush: DatosPush) {
 }
 
 export async function notificarPerfiles(perfiles: string[], datosPush: DatosPush) {
+  if (!isNotificationsSupported()) return;
+
   const { data: usuarios, error: usuariosError } = await supabase
     .from('usuarios')
     .select('id')
@@ -156,6 +181,8 @@ export async function notificarPerfiles(perfiles: string[], datosPush: DatosPush
 }
 
 export async function notificarUsuario(usuarioId: string, datosPush: DatosPush) {
+  if (!isNotificationsSupported()) return;
+
   const { data: dispositivos, error } = await supabase
     .from('dispositivos_notificaciones')
     .select('expo_push_token')

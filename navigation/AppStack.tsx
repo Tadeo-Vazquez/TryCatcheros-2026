@@ -5,6 +5,8 @@ import AltaEmpleadosScreen from '../screens/AltaEmpleadosScreen';
 import CargarProductosScreen from '../screens/CargarProductosScreen';
 import GestionMesasScreen from '../screens/GestionMesasScreen';
 import GestionClientesScreen from '../screens/GestionClientesScreen';
+import CodigoIngresoScreen from '../screens/CodigoIngresoScreen';
+import ListaEsperaScreen from '../screens/ListaEsperaScreen';
 import type { AppStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
@@ -16,6 +18,8 @@ export default function AppStack() {
       {/* TODO: separar la navegación por rol si dueño, supervisor, empleado y cliente tienen accesos distintos. */}
       <Stack.Screen name="Inicio" component={HomeScreen} />
       <Stack.Screen name="GestionMesas" component={GestionMesasScreen} />
+      <Stack.Screen name="CodigoIngreso" component={CodigoIngresoScreen} />
+      <Stack.Screen name="ListaEspera" component={ListaEsperaScreen} />
       <Stack.Screen name="AltaEmpleados" component={AltaEmpleadosScreen} />
       <Stack.Screen name="CargarProductos" component={CargarProductosScreen} />
       <Stack.Screen name="GestionClientes" component={GestionClientesScreen} />

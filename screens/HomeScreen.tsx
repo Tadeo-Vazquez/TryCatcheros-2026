@@ -40,6 +40,8 @@ export default function HomeScreen() {
   const perfil = usuario?.perfil?.trim().toLowerCase() || '';
   const nombreRol = nombresRol[perfil] || usuario?.perfil || 'Usuario';
   const esAdministrador = perfil === 'dueño' || perfil === 'supervisor' || perfil === 'dueno';
+  const esMetre = perfil === 'metre';
+  const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
   const esCantinero = perfil === 'cantinero';
   const esCocinero = perfil === 'cocinero';
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
@@ -71,7 +73,29 @@ export default function HomeScreen() {
           disponible: true,
         },
       ]
-    : esCocinero || esCantinero
+    : esMetre
+      ? [
+          {
+            titulo: 'Lista de espera',
+            descripcion: 'Eliminá clientes o asignales una mesa disponible',
+            icono: 'people-outline',
+            color: '#F4A261',
+            onPress: () => navigation.navigate('ListaEspera'),
+            disponible: true,
+          },
+        ]
+      : esCliente
+        ? [
+            {
+              titulo: 'Solicitar mesa',
+              descripcion: 'Escaneá el QR de entrada para sumarte a la espera',
+              icono: 'qr-code-outline',
+              color: '#F4A261',
+              onPress: () => navigation.navigate('ListaEspera'),
+              disponible: true,
+            },
+          ]
+        : esCocinero || esCantinero
       ? [
           {
             titulo: esCantinero ? 'Agregar bebida' : 'Agregar comida',
