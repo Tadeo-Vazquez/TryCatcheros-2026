@@ -83,6 +83,14 @@ export default function HomeScreen() {
             onPress: () => navigation.navigate('ListaEspera'),
             disponible: true,
           },
+          {
+            titulo: 'Registrar cliente', 
+            descripcion: 'Alta de un nuevo cliente registrado en el local',
+            icono: 'person-add-outline',
+            color: '#E76F51',
+            onPress: () => navigation.navigate('RegistroClienteMetre'),
+            disponible: true,
+          },
         ]
       : esCliente
         ? [
