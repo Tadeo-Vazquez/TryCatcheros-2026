@@ -1,18 +1,9 @@
 import { useState } from 'react';
-import {
-  Alert,
-  Image,
-  Modal,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Alert, Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
 import LoadingOverlay from '../components/LoadingOverlay';
@@ -21,20 +12,30 @@ import { supabase } from '../lib/supabase';
 import type { AuthStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { subirFotoPerfil } from '../services/uploadImage';
+import { validarNombre, validarFoto } from '@/utils/validations';
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'RegistroAnonimo'>;
-const NOMBRE_VALIDO = /^[A-Za-zÀ-ÿ]+(?:[ '-][A-Za-zÀ-ÿ]+)*$/;
 
 export default function RegistroAnonimoScreen({ navigation }: Props) {
   const { guardarUsuario } = useAuth();
   const [nombre, setNombre] = useState('');
   const [fotoBase64, setFotoBase64] = useState<string | null>(null);
+
   const [errorNombre, setErrorNombre] = useState('');
   const [errorFoto, setErrorFoto] = useState('');
   const [cargando, setCargando] = useState(false);
   const [mostrarCamara, setMostrarCamara] = useState(false);
   const [camaraRef, setCamaraRef] = useState<CameraView | null>(null);
   const [permission, requestPermission] = useCameraPermissions();
+
+  const mostrarModal = (title: string, message: string) => {
+    modalService.show({
+      title,
+      message,
+      confirmText: 'Aceptar',
+      showCancel: false,
+    });
+  };
 
   const abrirCamara = async () => {
     if (!permission?.granted) {
@@ -57,26 +58,30 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
         setMostrarCamara(false);
       }
     } catch (error) {
-      console.error('Error al capturar foto anónima:', error);
       Alert.alert('No se pudo tomar la foto', 'Intenta nuevamente.');
     }
   };
 
   const registrarAnonimo = async () => {
-    const nombreLimpio = nombre.trim();
-    const nombreValido = nombreLimpio.length >= 2 && NOMBRE_VALIDO.test(nombreLimpio);
-    setErrorNombre(nombreValido ? '' : 'Ingresá un nombre válido.');
-    setErrorFoto(fotoBase64 ? '' : 'La foto es obligatoria.');
-    if (!nombreValido || !fotoBase64) return;
+    const errNombre = validarNombre(nombre);
+    const errFoto = validarFoto(fotoBase64);
+
+    setErrorNombre(errNombre);
+    setErrorFoto(errFoto);
+
+    if (errNombre || errFoto) {
+      mostrarModal('Datos Incompletos', 'Ingresa tu nombre y saca una foto para identificarte.');
+      return;
+    }
 
     setCargando(true);
     try {
       const emailTemporal = `anonimo_${Date.now()}@trycatcheros.local`;
       const passwordTemporal = `${Date.now()}Anonimo!`;
-      const fotoUrl = await subirFotoPerfil(fotoBase64, `anonimo_${Date.now()}`);
+      const fotoUrl = await subirFotoPerfil(fotoBase64!, `anonimo_${Date.now()}`);
 
       const { error: registroError } = await supabase.rpc('registrar_usuario', {
-        p_nombre: nombreLimpio,
+        p_nombre: nombre.trim(),
         p_apellido: '',
         p_dni: null,
         p_cuil: null,
@@ -96,14 +101,8 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
       if (!data?.length) throw new Error('No se pudo iniciar la sesión anónima.');
 
       guardarUsuario({ ...data[0], perfil: 'cliente_anonimo', estado_aprobacion: 'aprobado' });
-    } catch (error: unknown) {
-      console.error('Error registrando cliente anónimo:', error);
-      modalService.show({
-        title: 'No se pudo completar el ingreso',
-        message: 'Revisá la conexión e intentá nuevamente.',
-        confirmText: 'Aceptar',
-        showCancel: false,
-      });
+    } catch (error: any) {
+      mostrarModal('Error de Conexión', error.message || 'No se pudo completar el ingreso.');
     } finally {
       setCargando(false);
     }
@@ -111,14 +110,14 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
 
   return (
     <LinearGradient colors={['#C27800', '#814C44', '#460000']} style={styles.container}>
-      {cargando && <LoadingOverlay mensaje="Ingresando como cliente anónimo..." />}
+      {cargando && <LoadingOverlay mensaje="Ingresando..." />}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} accessibilityLabel="Volver">
           <Ionicons name="arrow-back" size={27} color="#FFF7ED" />
         </TouchableOpacity>
         <Text style={styles.title}>Ingreso anónimo</Text>
       </View>
-      <Text style={styles.subtitle}>Solo necesitamos tu nombre y una foto para identificarte.</Text>
+      <Text style={styles.subtitle}>Solo necesitamos tu nombre y una foto para identificarte en el local.</Text>
 
       <View style={styles.photoBox}>
         {fotoBase64 ? (
@@ -128,6 +127,7 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
         )}
       </View>
       {errorFoto ? <Text style={styles.error}>{errorFoto}</Text> : null}
+
       <TouchableOpacity style={styles.cameraButton} onPress={abrirCamara}>
         <Ionicons name="camera-outline" size={20} color="#FFF7ED" />
         <Text style={styles.cameraText}>{fotoBase64 ? 'Cambiar foto' : 'Tomar foto'}</Text>
@@ -135,17 +135,19 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
 
       <View style={styles.form}>
         <Input
-          etiqueta="Nombre"
+          etiqueta="Nombre *"
           placeholder="¿Cómo te llamamos?"
           value={nombre}
+          maxLength={25}
           onChangeText={(texto) => {
             setNombre(texto);
-            setErrorNombre('');
+            setErrorNombre(validarNombre(texto));
           }}
           error={errorNombre}
         />
         <Button titulo="Ingresar como invitado" onPress={registrarAnonimo} />
       </View>
+
       <Text style={styles.footerLink} onPress={() => navigation.navigate('Registro')}>
         ¿Querés registrarte? <Text style={styles.highlight}>Crear cuenta</Text>
       </Text>
@@ -167,14 +169,14 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 24, paddingTop: 58 },
   header: { alignItems: 'center', flexDirection: 'row', gap: 15 },
   title: { color: '#FFF7ED', fontSize: 27, fontWeight: '800' },
-  subtitle: { color: '#D9F4E7', fontSize: 15, lineHeight: 22, marginBottom: 25, marginTop: 13 },
-  photoBox: { alignItems: 'center', alignSelf: 'center', backgroundColor: 'rgba(18,5,3,0.42)', borderColor: '#B86B5C', borderRadius: 70, borderWidth: 1, height: 140, justifyContent: 'center', overflow: 'hidden', width: 140 },
-  photo: { height: 140, width: 140 },
+  subtitle: { color: '#D9F4E7', fontSize: 14, lineHeight: 20, marginBottom: 20, marginTop: 10 },
+  photoBox: { alignItems: 'center', alignSelf: 'center', backgroundColor: 'rgba(18,5,3,0.42)', borderColor: '#B86B5C', borderRadius: 60, borderWidth: 1, height: 120, justifyContent: 'center', overflow: 'hidden', width: 120 },
+  photo: { height: 120, width: 120 },
   error: { color: '#FF9A8B', fontSize: 12, marginTop: 7, textAlign: 'center' },
-  cameraButton: { alignItems: 'center', alignSelf: 'center', backgroundColor: '#D95D39', borderRadius: 11, flexDirection: 'row', gap: 8, marginTop: 15, paddingHorizontal: 17, paddingVertical: 11 },
-  cameraText: { color: '#FFF7ED', fontSize: 14, fontWeight: '700' },
-  form: { gap: 18, marginTop: 35 },
-  footerLink: { color: '#D9F4E7', fontSize: 15, marginTop: 24, textAlign: 'center' },
+  cameraButton: { alignItems: 'center', alignSelf: 'center', backgroundColor: '#D95D39', borderRadius: 10, flexDirection: 'row', gap: 8, marginTop: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  cameraText: { color: '#FFF7ED', fontSize: 13, fontWeight: '700' },
+  form: { gap: 16, marginTop: 25 },
+  footerLink: { color: '#D9F4E7', fontSize: 14, marginTop: 20, textAlign: 'center' },
   highlight: { color: '#F4A261', fontWeight: '800' },
   cameraScreen: { backgroundColor: '#180806', flex: 1 },
   cameraActions: { bottom: 35, gap: 12, left: 24, position: 'absolute', right: 24 },

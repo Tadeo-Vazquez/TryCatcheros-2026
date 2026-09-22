@@ -8,10 +8,15 @@ import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '@/lib/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { withLoading } from '@/services/loadingHelper';
+import {
+  validarNombreProducto,
+  validarDescripcionProducto,
+  validarTiempoProducto,
+  validarPrecioProducto,
+  validarFotosProducto,
+} from '@/utils/validations';
 
 type TipoNotificacion = 'exito' | 'error';
-type ErroresFormulario = Partial<Record<'nombre' | 'descripcion' | 'tiempo' | 'precio' | 'fotos', string>>;
-
 const BUCKET_FOTOS_PRODUCTOS = 'product-images';
 
 async function subirFoto(uri: string, tipoProducto: string, indice: number): Promise<string> {
@@ -22,17 +27,10 @@ async function subirFoto(uri: string, tipoProducto: string, indice: number): Pro
 
   const { error } = await supabase.storage
     .from(BUCKET_FOTOS_PRODUCTOS)
-    .upload(ruta, archivo, {
-      contentType: archivo.type || 'image/jpeg',
-      upsert: false,
-    });
+    .upload(ruta, archivo, { contentType: archivo.type || 'image/jpeg', upsert: false });
 
   if (error) throw error;
-
-  const { data } = supabase.storage
-    .from(BUCKET_FOTOS_PRODUCTOS)
-    .getPublicUrl(ruta);
-
+  const { data } = supabase.storage.from(BUCKET_FOTOS_PRODUCTOS).getPublicUrl(ruta);
   return data.publicUrl;
 }
 
@@ -50,7 +48,8 @@ export default function CargaProductosScreen() {
   const [tiempo, setTiempo] = useState('');
   const [precio, setPrecio] = useState('');
   const [fotos, setFotos] = useState<(string | null)[]>([null, null, null]);
-  const [errors, setErrors] = useState<ErroresFormulario>({});
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [modalNotiVisible, setModalNotiVisible] = useState(false);
   const [modalNotiInfo, setModalNotiInfo] = useState<{ titulo: string; mensaje: string; tipo: TipoNotificacion }>({
     titulo: '',
@@ -85,35 +84,30 @@ export default function CargaProductosScreen() {
       const nuevasFotos = [...fotos];
       nuevasFotos[fotoActiva] = result.assets[0].uri;
       setFotos(nuevasFotos);
-      setErrors((prev) => ({ ...prev, fotos: '' }));
+      setErrors((prev) => ({ ...prev, fotos: validarFotosProducto(nuevasFotos) }));
     }
   };
 
   const avanzarPaso2 = () => {
-    const nuevosErrores: ErroresFormulario = {};
-    if (!nombre.trim()) nuevosErrores.nombre = 'Obligatorio';
-    if (!descripcion.trim()) nuevosErrores.descripcion = 'Obligatorio';
-    if (fotos.some((f) => f === null)) nuevosErrores.fotos = 'Carga las 3 fotos.';
+    const errNombre = validarNombreProducto(nombre);
+    const errDesc = validarDescripcionProducto(descripcion);
+    const errFotos = validarFotosProducto(fotos);
 
-    setErrors(nuevosErrores);
-    if (Object.keys(nuevosErrores).length > 0) {
-      mostrarMensaje('Incompleto', 'Carga las 3 fotos y completa nombre/descripción.', 'error');
+    setErrors({ nombre: errNombre, descripcion: errDesc, fotos: errFotos });
+    if (errNombre || errDesc || errFotos) {
+      mostrarMensaje('Error al Registrar cliente', 'Verifique nombre, descripción y las 3 fotos obligatorias.', 'error');
       return;
     }
     setPaso(2);
   };
 
   const validarYAgregar = async () => {
-    const nuevosErrores: ErroresFormulario = {};
-    const tiempoNumero = Number(tiempo);
-    const precioNumero = Number(precio);
+    const errTiempo = validarTiempoProducto(tiempo);
+    const errPrecio = validarPrecioProducto(precio);
 
-    if (!tiempo.trim() || !Number.isInteger(tiempoNumero) || tiempoNumero <= 0) nuevosErrores.tiempo = 'Inválido';
-    if (!precio.trim() || !Number.isFinite(precioNumero) || precioNumero <= 0) nuevosErrores.precio = 'Inválido';
-
-    setErrors(nuevosErrores);
-    if (Object.keys(nuevosErrores).length > 0) {
-      mostrarMensaje('Campos Incompletos', 'Verifica el tiempo y precio.', 'error');
+    setErrors((prev) => ({ ...prev, tiempo: errTiempo, precio: errPrecio }));
+    if (errTiempo || errPrecio) {
+      mostrarMensaje('Valores Inválidos', 'Verifique el tiempo y precio ingresados.', 'error');
       return;
     }
 
@@ -121,13 +115,12 @@ export default function CargaProductosScreen() {
       const { data: productos, error: errorProductos } = await supabase
         .from('productos')
         .select('nombre');
-
       if (errorProductos) throw errorProductos;
 
       const nombreNormalizado = nombre.trim().toLowerCase();
       const existe = productos.some((p) => p.nombre.trim().toLowerCase() === nombreNormalizado);
       if (existe) {
-        mostrarMensaje('Duplicado', `El producto "${nombre}" ya existe en el menú.`, 'error');
+        mostrarMensaje('Producto Duplicado', `El producto "${nombre}" ya existe en el menú.`, 'error');
         return;
       }
 
@@ -140,8 +133,8 @@ export default function CargaProductosScreen() {
         const { error } = await supabase.from('productos').insert({
           nombre: nombre.trim(),
           descripcion: descripcion.trim(),
-          tiempo_elaboracion: Number(tiempo),
-          precio: Number(precio),
+          tiempo_elaboracion: Number(tiempo.trim()),
+          precio: Number(precio.trim().replace(',', '.')),
           tipo: tipoProducto,
           fotos_urls: fotosUrls,
         });
@@ -149,7 +142,7 @@ export default function CargaProductosScreen() {
         if (error) throw error;
       });
 
-      mostrarMensaje('¡Agregado!', `El producto "${nombre}" fue registrado.`, 'exito');
+      mostrarMensaje('¡Agregado!', `El producto "${nombre}" fue registrado con éxito.`, 'exito');
       setNombre('');
       setDescripcion('');
       setTiempo('');
@@ -158,9 +151,8 @@ export default function CargaProductosScreen() {
       setFotoActiva(0);
       setPaso(1);
       setErrors({});
-    } catch (error) {
-      const mensaje = error instanceof Error ? error.message : 'No se pudo guardar.';
-      mostrarMensaje('Error al guardar', mensaje, 'error');
+    } catch (error: any) {
+      mostrarMensaje('Error al guardar', error.message || 'No se pudo guardar el producto.', 'error');
     }
   };
 
@@ -180,14 +172,12 @@ export default function CargaProductosScreen() {
             <Text style={styles.subtitle}>Paso {paso} de 2: {paso === 1 ? 'Fotos y Datos' : 'Tiempo y Precio'}</Text>
           </View>
           <TouchableOpacity style={styles.backButton} onPress={() => (paso === 2 ? setPaso(1) : navigation.goBack())}>
-            <Ionicons name="log-out-outline" size={20} color="#FFF" />
-            {/* <Ionicons name="arrow-back" size={20} color="#FFF" /> */}
+            <Ionicons name="arrow-back" size={20} color="#FFF" />
           </TouchableOpacity>
         </View>
 
         {paso === 1 ? (
           <>
-            {/* Fotos Compactas */}
             <View style={[styles.photoSection, errors.fotos ? styles.inputErrorBorder : null]}>
               <View style={styles.mainPhotoPlaceholder}>
                 {fotos[fotoActiva] ? (
@@ -195,7 +185,7 @@ export default function CargaProductosScreen() {
                 ) : (
                   <View style={styles.centerIconPlaceholder}>
                     <Ionicons name="camera-outline" size={36} color="#555" />
-                    <Text style={styles.photoHint}>Foto {fotoActiva + 1} / 3</Text>
+                    <Text style={styles.photoHint}>Foto {fotoActiva + 1} de 3 obligatorias</Text>
                   </View>
                 )}
                 <View style={styles.photoArrows}>
@@ -235,65 +225,85 @@ export default function CargaProductosScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+            {errors.fotos ? <Text style={styles.errorTextCentered}>{errors.fotos}</Text> : null}
 
             <View style={styles.inputGroupCompact}>
-              <Text style={styles.label}>NOMBRE</Text>
+              <Text style={styles.label}>NOMBRE *</Text>
               <TextInput
                 style={[styles.input, errors.nombre ? styles.inputErrorBorder : null]}
-                placeholder={esCantinero ? 'Ej: Fernet con Coca' : 'Ej: Risotto'}
+                placeholder={esCantinero ? 'Ej: Fernet con Coca' : 'Ej: Risotto de setas'}
                 placeholderTextColor="#885A46"
                 value={nombre}
-                onChangeText={setNombre}
+                onChangeText={(t) => {
+                  setNombre(t);
+                  setErrors((prev) => ({ ...prev, nombre: validarNombreProducto(t) }));
+                }}
               />
+              {errors.nombre ? <Text style={styles.errorText}>{errors.nombre}</Text> : null}
             </View>
 
             <View style={styles.inputGroupCompact}>
-              <Text style={styles.label}>DESCRIPCIÓN</Text>
+              <Text style={styles.label}>DESCRIPCIÓN (INGREDIENTES Y ALÉRGENOS) *</Text>
               <TextInput
                 style={[styles.input, styles.textArea, errors.descripcion ? styles.inputErrorBorder : null]}
-                placeholder="Ingredientes, preparación..."
+                placeholder="Detalla ingredientes, modo de cocción o alérgenos..."
                 placeholderTextColor="#885A46"
                 multiline={true}
-                numberOfLines={2}
+                numberOfLines={3}
                 value={descripcion}
-                onChangeText={setDescripcion}
+                onChangeText={(t) => {
+                  setDescripcion(t);
+                  setErrors((prev) => ({ ...prev, descripcion: validarDescripcionProducto(t) }));
+                }}
               />
+              {errors.descripcion ? <Text style={styles.errorText}>{errors.descripcion}</Text> : null}
             </View>
 
             <TouchableOpacity style={styles.submitButton} onPress={avanzarPaso2}>
-              <Text style={styles.submitButtonText}>Continuar</Text>
+              <Text style={styles.submitButtonText}>Continuar al Paso 2 →</Text>
             </TouchableOpacity>
           </>
         ) : (
           <>
             <View style={styles.resumenCard}>
-              <Text style={styles.resumenTitulo}>Resumen:</Text>
+              <Text style={styles.resumenTitulo}>Producto en preparación:</Text>
               <Text style={styles.resumenTexto}>• {nombreProducto}: {nombre}</Text>
-              <Text style={styles.resumenTexto}>• {fotos.filter(Boolean).length} fotos cargadas</Text>
+              <Text style={styles.resumenTexto}>• 3 fotos listas para subir</Text>
             </View>
 
             <View style={styles.row}>
               <View style={styles.col}>
-                <Text style={styles.label}>TIEMPO (MIN)</Text>
+                <Text style={styles.label}>TIEMPO (MINUTOS) *</Text>
                 <TextInput
                   style={[styles.input, errors.tiempo ? styles.inputErrorBorder : null]}
                   placeholder="25"
                   placeholderTextColor="#885A46"
                   keyboardType="numeric"
+                  maxLength={3}
                   value={tiempo}
-                  onChangeText={setTiempo}
+                  onChangeText={(t) => {
+                    const val = t.replace(/\D/g, '');
+                    setTiempo(val);
+                    setErrors((prev) => ({ ...prev, tiempo: validarTiempoProducto(val) }));
+                  }}
                 />
+                {errors.tiempo ? <Text style={styles.errorText}>{errors.tiempo}</Text> : null}
               </View>
               <View style={styles.col}>
-                <Text style={styles.label}>PRECIO ($)</Text>
+                <Text style={styles.label}>PRECIO ($ ARS) *</Text>
                 <TextInput
                   style={[styles.input, errors.precio ? styles.inputErrorBorder : null]}
                   placeholder="4500"
                   placeholderTextColor="#885A46"
                   keyboardType="decimal-pad"
+                  maxLength={8}
                   value={precio}
-                  onChangeText={setPrecio}
+                  onChangeText={(t) => {
+                    setPrecio(t);
+                    setErrors((prev) => ({ ...prev, precio: validarPrecioProducto(t) }));
+                  }}
                 />
+                {errors.precio ? <Text style={styles.errorText}>{errors.precio}</Text> : null}
               </View>
             </View>
 
@@ -301,7 +311,7 @@ export default function CargaProductosScreen() {
               <Text style={styles.submitButtonText}>✓ Guardar {esCantinero ? 'Bebida' : 'Comida'}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.btnVolverPaso} onPress={() => setPaso(1)}>
-              <Text style={styles.btnVolverPasoText}>← Modificar fotos o nombre</Text>
+              <Text style={styles.btnVolverPasoText}>← Volver al Paso 1</Text>
             </TouchableOpacity>
           </>
         )}
@@ -337,95 +347,33 @@ const styles = StyleSheet.create({
   titleContainer: { flex: 1 },
   title: { color: '#FFF', fontSize: 20, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 12 },
-  photoSection: {
-    backgroundColor: '#1A0805',
-    borderRadius: 10,
-    padding: 8,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#3A160F',
-    height:400,
-  },
-  mainPhotoPlaceholder: {
-    height: 260,
-    backgroundColor: '#0D0402',
-    borderRadius: 8,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    position: 'relative',
-  },
+  photoSection: { backgroundColor: '#1A0805', borderRadius: 10, padding: 8, marginBottom: 6, borderWidth: 1, borderColor: '#3A160F' },
+  mainPhotoPlaceholder: { height: 180, backgroundColor: '#0D0402', borderRadius: 8, justifyContent: 'center', overflow: 'hidden', position: 'relative' },
   mainImage: { width: '100%', height: '100%' },
   centerIconPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   photoHint: { color: '#885A46', fontSize: 11, marginTop: 4 },
-  photoArrows: {
-    position: 'absolute',
-    left: 8,
-    right: 8,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
+  photoArrows: { position: 'absolute', left: 8, right: 8, flexDirection: 'row', justifyContent: 'space-between' },
   arrowIcon: { backgroundColor: 'rgba(26, 8, 5, 0.8)', borderRadius: 16, padding: 4 },
-  thumbnailsRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginVertical: 8 },
-  thumbnail: {
-    width: 60,
-    height: 60,
-    backgroundColor: '#0D0402',
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
+  thumbnailsRow: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginVertical: 8 },
+  thumbnail: { width: 50, height: 50, backgroundColor: '#0D0402', borderRadius: 6, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbnailActive: { borderColor: '#D95D39' },
   thumbImage: { width: '100%', height: '100%' },
   mediaButtonsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  mediaButton: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: '#2E0C0A',
-    paddingVertical: 7,
-    borderRadius: 6,
-    justifyContent: 'center',
-    alignItems: 'center',
-    height:40
-  },
-  mediaButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 14 },
-  inputGroupCompact: { marginBottom: 8 },
+  mediaButton: { flex: 1, flexDirection: 'row', backgroundColor: '#2E0C0A', paddingVertical: 8, borderRadius: 6, justifyContent: 'center', alignItems: 'center' },
+  mediaButtonText: { color: '#FFF', fontWeight: 'bold', fontSize: 13 },
+  inputGroupCompact: { marginBottom: 10 },
   label: { color: '#B38A76', fontSize: 11, fontWeight: 'bold', marginBottom: 3 },
-  input: {
-    backgroundColor: '#1A0805',
-    color: '#FFF',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2E0C0A',
-    fontSize: 14,
-    minHeight: 50,
-  },
-  textArea: { minHeight: 130, textAlignVertical: 'top' },
+  input: { backgroundColor: '#1A0805', color: '#FFF', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#2E0C0A', fontSize: 14, minHeight: 44 },
+  textArea: { minHeight: 80, textAlignVertical: 'top' },
   inputErrorBorder: { borderColor: '#FF5252', borderWidth: 1 },
+  errorText: { color: '#FF5252', fontSize: 11, marginTop: 2 },
+  errorTextCentered: { color: '#FF5252', fontSize: 11, textAlign: 'center', marginBottom: 8 },
   row: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   col: { flex: 1 },
-  resumenCard: {
-    backgroundColor: '#1A0805',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#3A160F',
-  },
+  resumenCard: { backgroundColor: '#1A0805', borderRadius: 10, padding: 12, marginBottom: 14, borderWidth: 1, borderColor: '#3A160F' },
   resumenTitulo: { color: '#E59E55', fontWeight: 'bold', fontSize: 14, marginBottom: 4 },
   resumenTexto: { color: '#FFF7ED', fontSize: 13, marginBottom: 2 },
-  submitButton: {
-    backgroundColor: '#D95D39',
-    paddingVertical: 12,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 6,
-  },
+  submitButton: { backgroundColor: '#D95D39', paddingVertical: 12, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
   submitButtonText: { color: '#000', fontSize: 15, fontWeight: 'bold' },
   btnVolverPaso: { alignItems: 'center', marginTop: 12 },
   btnVolverPasoText: { color: '#E0C9B8', fontSize: 13 },
