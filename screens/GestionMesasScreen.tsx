@@ -15,6 +15,11 @@ import { modalService } from '@/services/modal';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { AppStackParamList } from '../navigation/types';
+import {
+  validarNumeroMesa,
+  validarComensalesMesa,
+  validarTipoMesa,
+} from '@/utils/validations';
 
 type Mesa = {
   id: string;
@@ -25,77 +30,25 @@ type Mesa = {
   foto_url: string | null;
 };
 
-function MiniaturaMesa({ fotoUrl }: { fotoUrl: string | null }) {
-  const [imagenFallida, setImagenFallida] = useState(false);
-  if (!fotoUrl || imagenFallida) {
-    return (
-      <View style={styles.thumbnailPlaceholder}>
-        <Ionicons name="image-outline" size={42} color="#885A46" />
-        <Text style={styles.thumbnailPlaceholderText}>
-          {fotoUrl ? 'No se pudo cargar la foto' : 'Sin foto'}
-        </Text>
-      </View>
-    );
-  }
-  return (
-    <Image
-      source={{ uri: fotoUrl }}
-      style={styles.mesaThumbnail}
-      resizeMode="cover"
-      onError={(evento) => {
-        console.error('No se pudo cargar la foto de la mesa:', fotoUrl, evento.nativeEvent.error);
-        setImagenFallida(true);
-      }}
-    />
-  );
-}
-
 const TIPOS_MESA = [
   { valor: 'estandar', etiqueta: 'Estándar' },
   { valor: 'vip', etiqueta: 'VIP' },
   { valor: 'movilidad_reducida', etiqueta: 'Movilidad reducida' },
 ] as const;
 
-const MAXIMO_NUMERO_MESA = 50;
-const MAXIMO_COMENSALES = 12;
-
-type SupabaseError = {
-  code?: string;
-  message?: string;
-};
-
-function mensajeDeError(error: unknown, contexto: 'carga' | 'creacion' | 'actualizacion' = 'creacion') {
-  const errorSupabase = (error ?? {}) as SupabaseError;
-  const mensajeTecnico = error instanceof Error ? error.message : errorSupabase.message;
-  if (errorSupabase.code === '23505' || mensajeTecnico?.includes('mesas_numero_key')) {
-    return 'Ya existe una mesa con ese número. Elegí otro número.';
+function MiniaturaMesa({ fotoUrl }: { fotoUrl: string | null }) {
+  const [imagenFallida, setImagenFallida] = useState(false);
+  if (!fotoUrl || imagenFallida) {
+    return (
+      <View style={styles.thumbnailPlaceholder}>
+        <Ionicons name="image-outline" size={42} color="#885A46" />
+        <Text style={styles.thumbnailPlaceholderText}>{fotoUrl ? 'Error al cargar' : 'Sin foto'}</Text>
+      </View>
+    );
   }
-  if (errorSupabase.code === '23514') {
-    return 'Los datos ingresados no cumplen las reglas de la mesa. Revisá el tipo y la disponibilidad.';
-  }
-  if (errorSupabase.code === '42501' || mensajeTecnico?.toLowerCase().includes('row-level security')) {
-    return 'No tenés permisos para realizar esta operación. Verificá las políticas de Supabase.';
-  }
-  if (mensajeTecnico?.toLowerCase().includes('bucket') || mensajeTecnico?.toLowerCase().includes('storage')) {
-    return 'No se pudo guardar la imagen. Verificá el bucket MesasBucket y sus políticas.';
-  }
-  if (contexto === 'carga') {
-    return 'No se pudieron cargar las mesas. Revisá la conexión e intentá nuevamente.';
-  }
-  if (contexto === 'actualizacion') {
-    return 'No se pudo actualizar la disponibilidad de la mesa.';
-  }
-  return 'No se pudo registrar la mesa. Revisá los datos e intentá nuevamente.';
-}
-
-function mostrarError(titulo: string, mensaje: string) {
-  modalService.show({
-    title: titulo,
-    message: mensaje,
-    confirmText: 'Aceptar',
-    showCancel: false,
-    onConfirm: () => undefined,
-  });
+  return (
+    <Image source={{ uri: fotoUrl }} style={styles.mesaThumbnail} resizeMode="cover" onError={() => setImagenFallida(true)} />
+  );
 }
 
 export default function GestionMesasScreen() {
@@ -103,14 +56,25 @@ export default function GestionMesasScreen() {
   const { width: anchoVentana } = useWindowDimensions();
   const anchoTarjeta = Math.max(anchoVentana - 44, 260);
   const separacionCarrusel = 12;
+
   const [numero, setNumero] = useState('');
   const [comensales, setComensales] = useState('');
   const [tipo, setTipo] = useState('estandar');
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [mesaQrSeleccionada, setMesaQrSeleccionada] = useState<number | null>(null);
   const [mesas, setMesas] = useState<Mesa[]>([]);
-  const [errores, setErrores] = useState<{ numero?: string; comensales?: string; foto?: string }>({});
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+
+  const mostrarModal = (titulo: string, mensaje: string) => {
+    modalService.show({
+      title: titulo,
+      message: mensaje,
+      confirmText: 'Aceptar',
+      showCancel: false,
+    });
+  };
 
   const cargarMesas = useCallback(async (): Promise<Mesa[] | null> => {
     const { data, error } = await supabase
@@ -118,152 +82,96 @@ export default function GestionMesasScreen() {
       .select('id, numero, comensales, tipo, disponibilidad, foto_url')
       .order('numero', { ascending: true });
     if (error) {
-      mostrarError('No se pudieron cargar las mesas', mensajeDeError(error, 'carga'));
+      mostrarModal('Error de Carga', 'No se pudieron recuperar las mesas.');
       return null;
     }
     return (data ?? []) as Mesa[];
   }, []);
 
   useEffect(() => {
-    let componenteActivo = true;
-    void cargarMesas().then((mesasCargadas) => {
-      if (componenteActivo && mesasCargadas) {
-        setMesas(mesasCargadas);
-      }
+    let activo = true;
+    void cargarMesas().then((res) => {
+      if (activo && res) setMesas(res);
     });
-    return () => {
-      componenteActivo = false;
-    };
+    return () => { activo = false; };
   }, [cargarMesas]);
-
-  if (usuario?.perfil !== 'dueño' && usuario?.perfil !== 'supervisor') {
-    return (
-      <View style={styles.container}>
-        <Text style={styles.accessDeniedText}>Acceso denegado.</Text>
-      </View>
-    );
-  }
 
   const tomarFoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
     if (status !== 'granted') {
-      modalService.show({
-        title: 'Permiso denegado',
-        message: 'Se requiere acceso a la cámara para fotografiar la mesa.',
-        confirmText: 'Aceptar',
-        showCancel: false,
-        onConfirm: () => undefined,
-      });
+      mostrarModal('Permiso Denegado', 'Se requiere cámara para fotografiar la mesa.');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.5,
-    });
+    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.5 });
     if (!result.canceled) {
       setFotoUri(result.assets[0].uri);
+      setErrors((prev) => ({ ...prev, foto: '' }));
     }
-  };
-
-  const subirFotoStorage = async (uri: string): Promise<string> => {
-    const archivo = new File(uri);
-    const contenido = await archivo.arrayBuffer();
-    const fileExt = uri.split('.').pop();
-    const fileName = `mesa_${Date.now()}.${fileExt}`;
-    const filePath = `mesas/${fileName}`;
-    const contentType = fileExt?.toLowerCase() === 'png' ? 'image/png' : 'image/jpeg';
-    const { error } = await supabase.storage
-      .from('MesasBucket')
-      .upload(filePath, contenido, { contentType, upsert: false });
-    if (error) {
-      throw new Error(`Storage: ${error.message}`);
-    }
-    const { data: publicUrlData } = supabase.storage
-      .from('MesasBucket')
-      .getPublicUrl(filePath);
-    return publicUrlData.publicUrl;
   };
 
   const handleCrearMesa = async () => {
-    const nuevosErrores: { numero?: string; comensales?: string; foto?: string } = {};
-    const numeroLimpio = numero.trim();
-    const comensalesLimpio = comensales.trim();
-    const numeroInt = Number(numeroLimpio);
-    const comensalesInt = Number(comensalesLimpio);
+    const errNumero = validarNumeroMesa(numero);
+    const errComensales = validarComensalesMesa(comensales);
+    const errTipo = validarTipoMesa(tipo, TIPOS_MESA.map((t) => t.valor));
+    const errFoto = fotoUri ? '' : 'La foto de la mesa es obligatoria.';
 
-    if (!/^\d+$/.test(numeroLimpio)) {
-      nuevosErrores.numero = 'El número de mesa debe contener solo números.';
-    } else if (numeroInt < 1 || numeroInt > MAXIMO_NUMERO_MESA) {
-      nuevosErrores.numero = `El número de mesa debe estar entre 1 y ${MAXIMO_NUMERO_MESA}.`;
-    }
-    if (!/^\d+$/.test(comensalesLimpio)) {
-      nuevosErrores.comensales = 'La cantidad debe contener solo números.';
-    } else if (comensalesInt < 1 || comensalesInt > MAXIMO_COMENSALES) {
-      nuevosErrores.comensales = `La cantidad de comensales debe estar entre 1 y ${MAXIMO_COMENSALES}.`;
-    }
-    if (!fotoUri) {
-      nuevosErrores.foto = 'La foto de la mesa es obligatoria.';
-    }
-    if (!TIPOS_MESA.some((opcion) => opcion.valor === tipo)) {
-      mostrarError('Tipo de mesa inválido', 'Seleccioná un tipo de mesa válido.');
+    const nuevosErrores = { numero: errNumero, comensales: errComensales, tipo: errTipo, foto: errFoto };
+    setErrors(nuevosErrores);
+
+    if (Object.values(nuevosErrores).some((e) => e !== '')) {
+      mostrarModal('Campos Inválidos', 'Verifique los errores marcados antes de continuar.');
       return;
     }
 
-    setErrores(nuevosErrores);
-    if (Object.keys(nuevosErrores).length > 0) {
-      mostrarError('Campos incompletos', 'Revisá los campos marcados y completá la información requerida.');
-      return;
-    }
-
-    if (fotoUri === null) return;
-    const fotoUriConfirmada: string = fotoUri;
+    const numeroInt = Number(numero.trim());
+    const comensalesInt = Number(comensales.trim());
 
     try {
-      const { data: mesaExistente, error: consultaError } = await supabase
+      const { data: existente } = await supabase
         .from('mesas')
         .select('id')
         .eq('numero', numeroInt)
         .maybeSingle();
 
-      if (consultaError) throw consultaError;
-      if (mesaExistente) {
-        setErrores({ numero: 'Este número de mesa ya está registrado.' });
-        mostrarError('Número duplicado', 'Ya existe una mesa con ese número. Elegí otro número.');
+      if (existente) {
+        setErrors((prev) => ({ ...prev, numero: 'Este número de mesa ya está registrado.' }));
+        mostrarModal('Mesa Repetida', `Ya existe una mesa con el número ${numeroInt}.`);
         return;
       }
 
       await withLoading('CREANDO MESA', async () => {
-        const foto_url = await subirFotoStorage(fotoUriConfirmada);
-        const { error } = await supabase.from('mesas').insert({
+        const archivo = new File(fotoUri!);
+        const contenido = await archivo.arrayBuffer();
+        const filePath = `mesas/mesa_${Date.now()}.jpg`;
+
+        const { error: storageError } = await supabase.storage
+          .from('MesasBucket')
+          .upload(filePath, contenido, { contentType: 'image/jpeg', upsert: false });
+
+        if (storageError) throw storageError;
+
+        const { data: urlData } = supabase.storage.from('MesasBucket').getPublicUrl(filePath);
+
+        const { error: dbError } = await supabase.from('mesas').insert({
           numero: numeroInt,
           comensales: comensalesInt,
-          tipo: tipo,
-          foto_url: foto_url,
+          tipo,
+          foto_url: urlData.publicUrl,
           disponibilidad: 'libre',
         });
-        if (error) throw error;
 
-        setErrores({});
-        const mesasActualizadas = await cargarMesas();
-        if (mesasActualizadas) {
-          setMesas(mesasActualizadas);
-        }
-        modalService.show({
-          title: 'Mesa Creada',
-          message: 'La mesa se registró exitosamente.',
-          confirmText: 'Aceptar',
-          showCancel: false,
-          onConfirm: () => {
-            setNumero('');
-            setComensales('');
-            setFotoUri(null);
-          },
-        });
+        if (dbError) throw dbError;
+
+        const actualizadas = await cargarMesas();
+        if (actualizadas) setMesas(actualizadas);
+
+        setNumero('');
+        setComensales('');
+        setFotoUri(null);
+        mostrarModal('Mesa Creada', 'La mesa fue dada de alta con éxito.');
       });
-    } catch (err: unknown) {
-      console.error('Error completo creando mesa:', err);
-      mostrarError('No se pudo crear la mesa', mensajeDeError(err));
+    } catch (err: any) {
+      mostrarModal('Error al Guardar', err.message || 'No se pudo crear la mesa.');
     }
   };
 
@@ -275,14 +183,9 @@ export default function GestionMesasScreen() {
         .update({ disponibilidad: nuevaDisponibilidad })
         .eq('id', mesa.id);
       if (error) throw error;
-      const mesasActualizadas = await cargarMesas();
-      if (mesasActualizadas) {
-        setMesas(mesasActualizadas);
-      }
-    }).catch((error: unknown) => {
-      console.error('Error actualizando mesa:', error);
-      mostrarError('No se pudo actualizar la mesa', mensajeDeError(error, 'actualizacion'));
-    });
+      const actualizadas = await cargarMesas();
+      if (actualizadas) setMesas(actualizadas);
+    }).catch(() => mostrarModal('Error', 'No se pudo actualizar la disponibilidad.'));
   };
 
   return (
@@ -303,54 +206,60 @@ export default function GestionMesasScreen() {
             <Text style={styles.title}>Gestión de mesas</Text>
             <Text style={styles.subtitle}>Alta, disponibilidad y códigos QR</Text>
           </View>
-          <View>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
-              <Ionicons name="log-out-outline" size={28} color="#FFF" />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
+            <Ionicons name="arrow-back" size={26} color="#FFF" />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.formCard}>
           <Text style={styles.sectionTitle}>NUEVA MESA</Text>
           <Input
-            etiqueta="Número de mesa"
+            etiqueta="Número de mesa *"
             value={numero}
-            onChangeText={(valor) => {
-              setNumero(valor.replace(/\D/g, '').slice(0, 2));
-              setErrores((actuales) => ({ ...actuales, numero: undefined }));
+            onChangeText={(v) => {
+              const val = v.replace(/\D/g, '').slice(0, 2);
+              setNumero(val);
+              setErrors((e) => ({ ...e, numero: validarNumeroMesa(val) }));
             }}
             keyboardType="numeric"
             maxLength={2}
+            error={errors.numero}
           />
-          {errores.numero && <Text style={styles.errorText}>{errores.numero}</Text>}
 
           <Input
-            etiqueta="Cantidad de comensales"
+            etiqueta="Cantidad de comensales *"
             value={comensales}
-            onChangeText={(valor) => {
-              setComensales(valor.replace(/\D/g, '').slice(0, 2));
-              setErrores((actuales) => ({ ...actuales, comensales: undefined }));
+            onChangeText={(v) => {
+              const val = v.replace(/\D/g, '').slice(0, 2);
+              setComensales(val);
+              setErrors((e) => ({ ...e, comensales: validarComensalesMesa(val) }));
             }}
             keyboardType="numeric"
             maxLength={2}
+            error={errors.comensales}
           />
-          {errores.comensales && <Text style={styles.errorText}>{errores.comensales}</Text>}
 
-          <Text style={styles.label}>Tipo de mesa</Text>
+          <Text style={styles.label}>Tipo de mesa *</Text>
           <View style={styles.typeRow}>
             {TIPOS_MESA.map((opcion) => (
               <Pressable
                 key={opcion.valor}
                 style={[styles.typeChip, tipo === opcion.valor && styles.typeChipActive]}
-                onPress={() => setTipo(opcion.valor)}
+                onPress={() => {
+                  setTipo(opcion.valor);
+                  setErrors((e) => ({ ...e, tipo: '' }));
+                }}
               >
-                <Text style={[styles.typeChipText, tipo === opcion.valor && styles.typeChipTextActive]}>{opcion.etiqueta}</Text>
+                <Text style={[styles.typeChipText, tipo === opcion.valor && styles.typeChipTextActive]}>
+                  {opcion.etiqueta}
+                </Text>
               </Pressable>
             ))}
           </View>
+          {errors.tipo ? <Text style={styles.errorText}>{errors.tipo}</Text> : null}
 
-          <Text style={styles.label}>Foto de la mesa</Text>
-          <Pressable style={[styles.photoBox, errores.foto && styles.photoBoxError]} onPress={tomarFoto}>
+          <Text style={styles.label}>Foto de la mesa *</Text>
+          <Pressable style={[styles.photoBox, errors.foto ? styles.photoBoxError : null]} onPress={tomarFoto}>
             {fotoUri ? (
               <Image source={{ uri: fotoUri }} style={styles.photoPreview} />
             ) : (
@@ -360,19 +269,9 @@ export default function GestionMesasScreen() {
               </View>
             )}
           </Pressable>
-          {errores.foto && <Text style={styles.errorText}>{errores.foto}</Text>}
+          {errors.foto ? <Text style={styles.errorText}>{errors.foto}</Text> : null}
 
           <Button titulo="Dar de alta mesa" onPress={handleCrearMesa} style={styles.spacing} />
-        </View>
-
-        <View style={styles.formCard}>
-          <Text style={styles.sectionTitle}>INGRESO AL LOCAL</Text>
-          <Text style={styles.label}>QR para imprimir y colocar en la entrada</Text>
-          <View style={styles.entradaQr}>
-            <QRCode value="trycatcheros:entrada" size={190} />
-            <Text style={styles.qrCaption}>Al escanearlo, el cliente solicita una mesa</Text>
-          </View>
-          <Button titulo="Ver QR de entrada" onPress={() => navigation.navigate('CodigoIngreso')} style={styles.spacing} />
         </View>
 
         <Text style={styles.listTitle}>MESAS REGISTRADAS ({mesas.length})</Text>
@@ -392,7 +291,10 @@ export default function GestionMesasScreen() {
               <View key={item.id} style={[styles.mesaCard, { width: anchoTarjeta, marginRight: separacionCarrusel }]}>
                 <View style={styles.mesaHeader}>
                   <Text style={styles.mesaTitle}>Mesa #{item.numero}</Text>
-                  <Pressable style={[styles.statusButton, item.disponibilidad === 'ocupada' && styles.statusButtonOccupied]} onPress={() => alternarDisponibilidad(item)}>
+                  <Pressable
+                    style={[styles.statusButton, item.disponibilidad === 'ocupada' && styles.statusButtonOccupied]}
+                    onPress={() => alternarDisponibilidad(item)}
+                  >
                     <Text style={styles.statusButtonText}>{item.disponibilidad === 'libre' ? 'VACÍA' : 'OCUPADA'}</Text>
                   </Pressable>
                 </View>
@@ -409,19 +311,11 @@ export default function GestionMesasScreen() {
           </ScrollView>
         )}
 
-        <Modal
-          visible={mesaQrSeleccionada !== null}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setMesaQrSeleccionada(null)}
-        >
+        <Modal visible={mesaQrSeleccionada !== null} transparent animationType="fade" onRequestClose={() => setMesaQrSeleccionada(null)}>
           <View style={styles.qrModalOverlay}>
             <View style={styles.qrModalCard}>
               <Text style={styles.qrModalTitle}>QR de la mesa {mesaQrSeleccionada}</Text>
-              {mesaQrSeleccionada !== null && (
-                <QRCode value={`mesa:${mesaQrSeleccionada}`} size={250} />
-              )}
-              <Text style={styles.qrModalHint}>Este código identifica la mesa seleccionada.</Text>
+              {mesaQrSeleccionada !== null && <QRCode value={`mesa:${mesaQrSeleccionada}`} size={250} />}
               <Pressable style={styles.qrCloseButton} onPress={() => setMesaQrSeleccionada(null)}>
                 <Text style={styles.qrCloseButtonText}>Cerrar</Text>
               </Pressable>
@@ -436,34 +330,31 @@ export default function GestionMesasScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 80 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40, justifyContent:'space-between' },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40, justifyContent: 'space-between' },
   logoIcon: { backgroundColor: '#3A160F', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#D37340' },
-  titleContainer: { marginLeft: 15 },
+  titleContainer: { marginLeft: 15, flex: 1 },
   title: { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 13 },
   formCard: { backgroundColor: '#120503', borderRadius: 16, padding: 18, marginBottom: 25, borderWidth: 1, borderColor: '#3A160F' },
-  entradaQr: { alignItems: 'center', backgroundColor: '#FFF', borderRadius: 10, padding: 15 },
   sectionTitle: { color: '#B38A76', fontSize: 12, fontWeight: 'bold', marginBottom: 15 },
-  accessDeniedText: { color: '#FFF7ED', fontSize: 18, textAlign: 'center', marginTop: 40 },
   errorText: { color: '#FF5252', fontSize: 11, marginTop: 4 },
   label: { color: '#B38A76', fontSize: 14, fontWeight: 'bold', marginBottom: 7, marginTop: 10 },
   spacing: { marginTop: 16 },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, width:'33%', height: 40, display:'flex', justifyContent:'center', alignItems:'center', flexGrow:1},
-  // typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 10 },
+  typeChip: { backgroundColor: '#1A0805', borderWidth: 1, borderColor: '#3A160F', borderRadius: 8, width: '33%', height: 40, justifyContent: 'center', alignItems: 'center', flexGrow: 1 },
   typeChipActive: { backgroundColor: '#E59E55', borderColor: '#E59E55' },
   typeChipText: { color: '#B38A76', fontSize: 14, fontWeight: 'bold' },
   typeChipTextActive: { color: '#000' },
-  photoBox: { height: 210, backgroundColor: '#1A0805', borderWidth: 1.5, borderColor: '#3A160F', borderStyle: 'dashed', borderRadius: 10, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  photoBox: { height: 180, backgroundColor: '#1A0805', borderWidth: 1.5, borderColor: '#3A160F', borderStyle: 'dashed', borderRadius: 10, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   photoBoxError: { borderColor: '#FF5252' },
   photoPreview: { width: '100%', height: '100%', resizeMode: 'cover' },
   photoPlaceholder: { alignItems: 'center' },
   photoText: { color: '#885A46', fontSize: 12, marginTop: 7 },
   listTitle: { color: '#B38A76', fontSize: 11, fontWeight: 'bold', marginBottom: 15 },
   carouselContent: { paddingHorizontal: 2, paddingBottom: 8 },
-  mesaCard: { minHeight: 405, backgroundColor: '#120503', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#3A160F' },
+  mesaCard: { minHeight: 380, backgroundColor: '#120503', borderRadius: 14, padding: 14, borderWidth: 1, borderColor: '#3A160F' },
   mesaHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  thumbnailFrame: { width: '100%', height: 190, borderRadius: 8, overflow: 'hidden', backgroundColor: '#1A0805', marginBottom: 12 },
+  thumbnailFrame: { width: '100%', height: 170, borderRadius: 8, overflow: 'hidden', backgroundColor: '#1A0805', marginBottom: 12 },
   mesaThumbnail: { width: '100%', height: '100%' },
   thumbnailPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   thumbnailPlaceholderText: { color: '#885A46', fontSize: 11, marginTop: 4 },
@@ -477,7 +368,6 @@ const styles = StyleSheet.create({
   qrModalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.75)', justifyContent: 'center', alignItems: 'center', padding: 20 },
   qrModalCard: { width: '100%', maxWidth: 360, backgroundColor: '#FFF7ED', borderRadius: 16, padding: 24, alignItems: 'center' },
   qrModalTitle: { color: '#104F51', fontSize: 20, fontWeight: '700', marginBottom: 20 },
-  qrModalHint: { color: '#5A1F15', fontSize: 13, textAlign: 'center', marginTop: 16, marginBottom: 20 },
-  qrCloseButton: { backgroundColor: '#D95D39', borderRadius: 8, minHeight: 46, width: '100%', justifyContent: 'center', alignItems: 'center' },
+  qrCloseButton: { backgroundColor: '#D95D39', borderRadius: 8, minHeight: 46, width: '100%', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
   qrCloseButtonText: { color: '#FFF7ED', fontSize: 15, fontWeight: '700' },
 });
