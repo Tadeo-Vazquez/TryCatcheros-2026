@@ -13,4 +13,5 @@ export type AppStackParamList = {
   AltaEmpleados: undefined;
   CargarProductos: undefined;
   GestionClientes: undefined;
+  RegistroClienteMetre: undefined; 
 };

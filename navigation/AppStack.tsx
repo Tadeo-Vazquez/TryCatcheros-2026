@@ -8,6 +8,7 @@ import GestionClientesScreen from '../screens/GestionClientesScreen';
 import CodigoIngresoScreen from '../screens/CodigoIngresoScreen';
 import ListaEsperaScreen from '../screens/ListaEsperaScreen';
 import type { AppStackParamList } from './types';
+import RegistroScreen from '../screens/RegistroScreen';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
@@ -23,6 +24,7 @@ export default function AppStack() {
       <Stack.Screen name="AltaEmpleados" component={AltaEmpleadosScreen} />
       <Stack.Screen name="CargarProductos" component={CargarProductosScreen} />
       <Stack.Screen name="GestionClientes" component={GestionClientesScreen} />
+      <Stack.Screen name="RegistroClienteMetre" component={RegistroScreen} />
     </Stack.Navigator>
   );
 }
