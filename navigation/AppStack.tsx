@@ -7,6 +7,7 @@ import GestionMesasScreen from '../screens/GestionMesasScreen';
 import GestionClientesScreen from '../screens/GestionClientesScreen';
 import CodigoIngresoScreen from '../screens/CodigoIngresoScreen';
 import ListaEsperaScreen from '../screens/ListaEsperaScreen';
+import { MenuScreen } from '../screens/MenuScreen';
 import type { AppStackParamList } from './types';
 import RegistroScreen from '../screens/RegistroScreen';
 
@@ -15,6 +16,11 @@ const Stack = createNativeStackNavigator<AppStackParamList>();
 export default function AppStack() {
   return (
     <Stack.Navigator initialRouteName="Inicio" screenOptions={{ headerShown: false }}>
+
+    {/* Creado con modificaciones para probar la nueva vista en mod DESARROLLO.  */}
+    {/* <Stack.Navigator initialRouteName="Menu" screenOptions={{ headerShown: false }}>  */}
+
+
       {/* TODO: registrar aquí las páginas privadas disponibles después de iniciar sesión. */}
       {/* TODO: separar la navegación por rol si dueño, supervisor, empleado y cliente tienen accesos distintos. */}
       <Stack.Screen name="Inicio" component={HomeScreen} />
@@ -25,6 +31,12 @@ export default function AppStack() {
       <Stack.Screen name="CargarProductos" component={CargarProductosScreen} />
       <Stack.Screen name="GestionClientes" component={GestionClientesScreen} />
       <Stack.Screen name="RegistroClienteMetre" component={RegistroScreen} />
+
+      {/* esta es la vista que debe desplegarse al escanear el QR de la mesa */}
+      <Stack.Screen name="Menu" component={MenuScreen} />
+
+    {/* Creado con modificaciones para probar la nueva vista en mod DESARROLLO. */}
+      {/* <Stack.Screen name="Menu" component={MenuScreen} initialParams={{ numeroMesa: 3 }} /> */}
     </Stack.Navigator>
   );
 }
