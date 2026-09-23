@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Image, Pressable, useWindowDimensions, Modal, Platform, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import * as ImagePicker from 'expo-image-picker';
-import { File } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import QRCode from 'react-native-qrcode-svg';
+import QRCodeGenerator from 'qrcode';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/lib/context/AuthContext';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { withLoading } from '@/services/loadingHelper';
@@ -28,6 +27,7 @@ type Mesa = {
   tipo: string;
   disponibilidad: 'libre' | 'ocupada';
   foto_url: string | null;
+  qr_imagen: string | null;
 };
 
 const TIPOS_MESA = [
@@ -35,6 +35,33 @@ const TIPOS_MESA = [
   { valor: 'vip', etiqueta: 'VIP' },
   { valor: 'movilidad_reducida', etiqueta: 'Movilidad reducida' },
 ] as const;
+
+const obtenerContenidoQrMesa = (numeroMesa: number) =>
+  `trycatcheros:mesa-numero:${numeroMesa}`;
+
+const subirQrMesa = async (numeroMesa: number): Promise<string> => {
+  const contenidoQr = obtenerContenidoQrMesa(numeroMesa);
+  const svg = await QRCodeGenerator.toString(contenidoQr, {
+    type: 'svg',
+    margin: 2,
+    width: 512,
+  });
+  const archivoQr = new Blob([svg], { type: 'image/svg+xml' });
+  const filePath = `mesas/qr_mesa_${numeroMesa}_${Date.now()}.svg`;
+  const { error: uploadError } = await supabase.storage
+    .from('qrMesas')
+    .upload(filePath, archivoQr, {
+      contentType: 'image/svg+xml',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`No se pudo subir el QR al bucket qrMesas: ${uploadError.message}`);
+  }
+
+  const { data } = supabase.storage.from('qrMesas').getPublicUrl(filePath);
+  return data.publicUrl;
+};
 
 function MiniaturaMesa({ fotoUrl }: { fotoUrl: string | null }) {
   const [imagenFallida, setImagenFallida] = useState(false);
@@ -52,7 +79,6 @@ function MiniaturaMesa({ fotoUrl }: { fotoUrl: string | null }) {
 }
 
 export default function GestionMesasScreen() {
-  const { usuario } = useAuth();
   const { width: anchoVentana } = useWindowDimensions();
   const anchoTarjeta = Math.max(anchoVentana - 44, 260);
   const separacionCarrusel = 12;
@@ -63,6 +89,8 @@ export default function GestionMesasScreen() {
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [mesaQrSeleccionada, setMesaQrSeleccionada] = useState<number | null>(null);
   const [mesas, setMesas] = useState<Mesa[]>([]);
+  const [vista, setVista] = useState<'menu' | 'crear' | 'ver'>('menu');
+  const [cargandoMesas, setCargandoMesas] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
@@ -79,7 +107,7 @@ export default function GestionMesasScreen() {
   const cargarMesas = useCallback(async (): Promise<Mesa[] | null> => {
     const { data, error } = await supabase
       .from('mesas')
-      .select('id, numero, comensales, tipo, disponibilidad, foto_url')
+      .select('id, numero, comensales, tipo, disponibilidad, foto_url, qr_imagen')
       .order('numero', { ascending: true });
     if (error) {
       mostrarModal('Error de Carga', 'No se pudieron recuperar las mesas.');
@@ -88,13 +116,13 @@ export default function GestionMesasScreen() {
     return (data ?? []) as Mesa[];
   }, []);
 
-  useEffect(() => {
-    let activo = true;
-    void cargarMesas().then((res) => {
-      if (activo && res) setMesas(res);
-    });
-    return () => { activo = false; };
-  }, [cargarMesas]);
+  const verMesas = async () => {
+    setVista('ver');
+    setCargandoMesas(true);
+    const res = await cargarMesas();
+    if (res) setMesas(res);
+    setCargandoMesas(false);
+  };
 
   const tomarFoto = async () => {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
@@ -140,8 +168,9 @@ export default function GestionMesasScreen() {
       }
 
       await withLoading('CREANDO MESA', async () => {
-        const archivo = new File(fotoUri!);
-        const contenido = await archivo.arrayBuffer();
+        const respuestaFoto = await fetch(fotoUri!);
+        if (!respuestaFoto.ok) throw new Error('No se pudo leer la foto de la mesa.');
+        const contenido = await respuestaFoto.arrayBuffer();
         const filePath = `mesas/mesa_${Date.now()}.jpg`;
 
         const { error: storageError } = await supabase.storage
@@ -151,12 +180,14 @@ export default function GestionMesasScreen() {
         if (storageError) throw storageError;
 
         const { data: urlData } = supabase.storage.from('MesasBucket').getPublicUrl(filePath);
+        const qrImagen = await subirQrMesa(numeroInt);
 
         const { error: dbError } = await supabase.from('mesas').insert({
           numero: numeroInt,
           comensales: comensalesInt,
           tipo,
           foto_url: urlData.publicUrl,
+          qr_imagen: qrImagen,
           disponibilidad: 'libre',
         });
 
@@ -203,14 +234,43 @@ export default function GestionMesasScreen() {
             <Ionicons name="grid-outline" size={25} color="#D95D39" />
           </View>
           <View style={styles.titleContainer}>
-            <Text style={styles.title}>Gestión de mesas</Text>
-            <Text style={styles.subtitle}>Alta, disponibilidad y códigos QR</Text>
+            <Text style={styles.title}>
+              {vista === 'menu' ? 'Gestión de mesas' : vista === 'crear' ? 'Crear mesa' : 'Mesas registradas'}
+            </Text>
+              <Text style={styles.subtitle}>
+                {vista === 'menu' ? 'Elegí una acción' : vista === 'crear' ? 'Alta y código QR' : 'Disponibilidad y códigos QR'}
+              </Text>
           </View>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
+            <TouchableOpacity
+              onPress={() => (vista === 'menu' ? navigation.goBack() : setVista('menu'))}
+              style={{ paddingRight: 10 }}
+            >
             <Ionicons name="arrow-back" size={26} color="#FFF" />
           </TouchableOpacity>
         </View>
 
+          {vista === 'menu' ? (
+            <View style={styles.menuContainer}>
+              <Pressable style={styles.menuButton} onPress={() => setVista('crear')}>
+                <View style={[styles.menuButtonIcon, styles.menuButtonIconCreate]}>
+                  <Ionicons name="add-circle-outline" size={50} color="#F4A261" />
+                </View>
+                <Text style={styles.menuButtonText}>Crear mesa</Text>
+                <Text style={styles.menuButtonHint}>Dar de alta una nueva mesa</Text>
+                <Ionicons name="arrow-forward-circle-outline" size={24} color="#F4A261" style={styles.menuButtonArrow} />
+              </Pressable>
+              <Pressable style={[styles.menuButton, styles.menuButtonSecondary]} onPress={() => void verMesas()}>
+                <View style={[styles.menuButtonIcon, styles.menuButtonIconView]}>
+                  <Ionicons name="grid-outline" size={50} color="#E9C46A" />
+                </View>
+                <Text style={styles.menuButtonText}>Ver mesas</Text>
+                <Text style={styles.menuButtonHint}>Consultar mesas guardadas</Text>
+                <Ionicons name="arrow-forward-circle-outline" size={24} color="#E9C46A" style={styles.menuButtonArrow} />
+              </Pressable>
+            </View>
+          ) : (
+            <>
+          {vista === 'crear' && (
         <View style={styles.formCard}>
           <Text style={styles.sectionTitle}>NUEVA MESA</Text>
           <Input
@@ -273,9 +333,14 @@ export default function GestionMesasScreen() {
 
           <Button titulo="Dar de alta mesa" onPress={handleCrearMesa} style={styles.spacing} />
         </View>
+        )}
 
+        {vista === 'ver' && (
+          <>
         <Text style={styles.listTitle}>MESAS REGISTRADAS ({mesas.length})</Text>
-        {mesas.length === 0 ? (
+        {cargandoMesas ? (
+          <Text style={styles.label}>Cargando mesas desde Supabase...</Text>
+        ) : mesas.length === 0 ? (
           <Text style={styles.label}>Todavía no hay mesas registradas.</Text>
         ) : (
           <ScrollView
@@ -303,7 +368,7 @@ export default function GestionMesasScreen() {
                 </View>
                 <Text style={styles.mesaText}>{item.comensales} comensales – {item.tipo}</Text>
                 <Pressable style={styles.mesaQr} onPress={() => setMesaQrSeleccionada(item.numero)}>
-                  <QRCode value={`mesa:${item.numero}`} size={76} />
+                  <QRCode value={obtenerContenidoQrMesa(item.numero)} size={76} />
                   <Text style={styles.qrCaption}>Tocar para ampliar</Text>
                 </Pressable>
               </View>
@@ -315,13 +380,19 @@ export default function GestionMesasScreen() {
           <View style={styles.qrModalOverlay}>
             <View style={styles.qrModalCard}>
               <Text style={styles.qrModalTitle}>QR de la mesa {mesaQrSeleccionada}</Text>
-              {mesaQrSeleccionada !== null && <QRCode value={`mesa:${mesaQrSeleccionada}`} size={250} />}
+              {mesaQrSeleccionada !== null && (
+                <QRCode value={obtenerContenidoQrMesa(mesaQrSeleccionada)} size={250} />
+              )}
               <Pressable style={styles.qrCloseButton} onPress={() => setMesaQrSeleccionada(null)}>
                 <Text style={styles.qrCloseButtonText}>Cerrar</Text>
               </Pressable>
             </View>
           </View>
         </Modal>
+          </>
+        )}
+          </>
+        )}
       </KeyboardAwareScrollView>
     </LinearGradient>
   );
@@ -330,6 +401,24 @@ export default function GestionMesasScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 20, paddingBottom: 80 },
+  menuContainer: { flex: 1, gap: 20, justifyContent: 'center', paddingVertical: 20 },
+  menuButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(18,5,3,0.3)',
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 17,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 230,
+    padding: 24,
+  },
+  menuButtonSecondary: { backgroundColor: 'rgba(18,5,3,0.3)' },
+  menuButtonIcon: { alignItems: 'center', borderRadius: 14, height: 76, justifyContent: 'center', width: 76 },
+  menuButtonIconCreate: { backgroundColor: 'rgba(244,162,97,0.14)' },
+  menuButtonIconView: { backgroundColor: 'rgba(233,196,106,0.14)' },
+  menuButtonText: { color: '#FFF7ED', fontSize: 22, fontWeight: '800', marginTop: 12 },
+  menuButtonHint: { color: '#D9F4E7', fontSize: 13, marginTop: 8, textAlign: 'center' },
+  menuButtonArrow: { marginTop: 14 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40, justifyContent: 'space-between' },
   logoIcon: { backgroundColor: '#3A160F', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#D37340' },
   titleContainer: { marginLeft: 15, flex: 1 },

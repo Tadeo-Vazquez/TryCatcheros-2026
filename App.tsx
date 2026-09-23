@@ -31,13 +31,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    setupNotificationHandler();
+    try {
+      setupNotificationHandler();
+    } catch {
+      // Las notificaciones son opcionales para iniciar la aplicación.
+    }
   }, []);
 
   useEffect(() => {
-    void registerForPushNotificationsAsync().catch((error: unknown) => {
-      console.warn('No se pudieron configurar las notificaciones:', error);
-    });
+    void registerForPushNotificationsAsync().catch(() => undefined);
   }, []);
   
   return (

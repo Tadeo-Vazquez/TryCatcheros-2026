@@ -109,7 +109,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     <LinearGradient colors={['#C27800', '#814c44', '#460000']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.container}>
       <Text style={styles.title}>Iniciar Sesión</Text>
       <View style={styles.form}>
-        <Input
+        <Input style={{ paddingHorizontal: 10 }}  
           etiqueta="Correo electrónico"
           placeholder="ejemplo@restaurante.com"
           value={email}
@@ -121,7 +121,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
           autoCapitalize="none"
           error={errorEmail}
         />
-        <Input
+        <Input style={{ paddingHorizontal: 10 }}
           etiqueta="Contraseña"
           placeholder="••••••"
           value={password}

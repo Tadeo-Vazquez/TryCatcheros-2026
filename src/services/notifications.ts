@@ -1,83 +1,78 @@
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
-import Constants from 'expo-constants';
-import { isRunningInExpoGo } from 'expo';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
-// Helper centralizado para verificar soporte de manera segura
 export function isNotificationsSupported(): boolean {
-  if (Platform.OS === 'web') return false;
-  
-  try {
-    // Si la app corre en Expo Go, desactivamos las notificaciones
-    if (isRunningInExpoGo()) return false;
-  } catch {
-    // Fallback por si la función no está disponible en versiones antiguas
-    if (Constants.appOwnership === 'expo') return false;
-  }
-
-  return true;
+  return (
+    Platform.OS !== 'web' &&
+    !__DEV__ &&
+    Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
+  );
 }
 
-// Inicializador seguro: Llámalo dentro de tu useEffect principal en App.tsx o _layout.tsx
 export function setupNotificationHandler() {
   if (!isNotificationsSupported()) return;
 
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
+  try {
+    // Expo Go no debe resolver este módulo; por eso la carga es deliberadamente dinámica.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications');
+
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+  } catch {
+    // Las notificaciones no deben impedir que la aplicación se abra.
+  }
 }
 
 export async function registerForPushNotificationsAsync() {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+    console.log('[Push] Notificaciones desactivadas en Expo Go.');
+    return null;
+  }
+
   if (!isNotificationsSupported()) {
-    console.log('[Push] Notificaciones desactivadas (Entorno no soportado o Expo Go).');
-    return null;
-  }
-
-  if (!Device.isDevice) {
-    console.warn('[Push] Se requiere un dispositivo físico para recibir notificaciones.');
-    return null;
-  }
-
-  const permisosActuales = await Notifications.getPermissionsAsync();
-  let estadoPermiso = permisosActuales.status;
-
-  if (estadoPermiso !== 'granted') {
-    const permisosSolicitados = await Notifications.requestPermissionsAsync();
-    estadoPermiso = permisosSolicitados.status;
-  }
-
-  if (estadoPermiso !== 'granted') {
-    console.warn('[Push] Permisos de notificación denegados.');
-    return null;
-  }
-
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Notificaciones',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 250, 250, 250],
-      sound: 'notificacion',
-    });
-  }
-
-  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  if (!projectId) {
-    console.error('[Push] No se encontró el projectId de Expo en app.json.');
     return null;
   }
 
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications');
+
+    if (!Device.isDevice) return null;
+
+    const permisosActuales = await Notifications.getPermissionsAsync();
+    let estadoPermiso = permisosActuales.status;
+
+    if (estadoPermiso !== 'granted') {
+      const permisosSolicitados = await Notifications.requestPermissionsAsync();
+      estadoPermiso = permisosSolicitados.status;
+    }
+
+    if (estadoPermiso !== 'granted') return null;
+
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Notificaciones',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        sound: 'notificacion',
+      });
+    }
+
+    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+    if (!projectId) return null;
+
     const token = await Notifications.getExpoPushTokenAsync({ projectId });
     return token.data ?? null;
-  } catch (error) {
-    console.error('[Push] Error al obtener el token:', error);
+  } catch {
     return null;
   }
 }

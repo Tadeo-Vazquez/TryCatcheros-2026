@@ -62,7 +62,7 @@ const PRODUCTOS_MENU = [
 ];
 
 export const MenuScreen = ({ route }: any) => {
-  const numeroMesa = route?.params?.numeroMesa || 1; 
+  const numeroMesa = route?.params?.numeroMesa || "1";
   const [categoriaActiva, setCategoriaActiva] = useState('Comidas');
   const [listHeight, setListHeight] = useState(0);
 
