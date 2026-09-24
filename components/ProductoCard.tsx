@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
   },
   arrowButton: {
     position: 'absolute',
-    top: '50%',
-    marginTop: -20, 
+    top: '50%', 
+    marginTop: -70, 
     width: 40,
     height: 40,
     backgroundColor: 'rgba(29, 11, 7, 0.7)', 
