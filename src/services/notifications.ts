@@ -1,7 +1,10 @@
 import * as Device from 'expo-device';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
+
+const TOKEN_STORAGE_KEY = 'expo_push_token';
 
 export function isNotificationsSupported(): boolean {
   return (
@@ -87,6 +90,8 @@ export async function registrarDispositivoParaNotificaciones(usuarioId: string) 
   const token = await registerForPushNotificationsAsync();
   if (!token) return null;
 
+  await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
+
   const plataforma = Platform.OS === 'ios' ? 'ios' : 'android';
 
   const { error } = await supabase
@@ -112,82 +117,77 @@ export async function registrarDispositivoParaNotificaciones(usuarioId: string) 
   return token;
 }
 
+export async function desactivarDispositivoParaNotificaciones() {
+  const token = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!token || !isNotificationsSupported()) return;
+
+  const { error } = await supabase.functions.invoke('notificaciones', {
+    body: { accion: 'desactivar_token', token },
+  });
+
+  if (error) throw error;
+  await AsyncStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
 export type DatosPush = {
   titulo: string;
   mensaje: string;
   datos?: Record<string, string>;
 };
 
-async function enviarPush(tokens: string[], datosPush: DatosPush) {
-  if (tokens.length === 0 || !isNotificationsSupported()) return;
-
-  const mensajes = tokens.map((token) => ({
-    to: token,
-    sound: 'default',
-    title: datosPush.titulo,
-    body: datosPush.mensaje,
-    data: datosPush.datos,
-  }));
-
-  const response = await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(mensajes),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Expo Push devolvió ${response.status}: ${await response.text()}`);
-  }
-
-  const resultado = await response.json() as {
-    data?: { status?: string; message?: string; details?: { error?: string } }[];
-  };
-  const errores = (resultado.data ?? []).filter((ticket) => ticket.status === 'error');
-  if (errores.length > 0) {
-    throw new Error(`Expo rechazó la notificación: ${JSON.stringify(errores)}`);
-  }
-}
-
 export async function notificarPerfiles(perfiles: string[], datosPush: DatosPush) {
   if (!isNotificationsSupported()) return;
 
-  const { data: usuarios, error: usuariosError } = await supabase
-    .from('usuarios')
-    .select('id')
-    .in('perfil', perfiles);
+  if (datosPush.datos?.tipo === 'cliente_pendiente') return;
 
-  if (usuariosError) throw usuariosError;
-
-  const ids = (usuarios ?? []).map((usuario) => usuario.id);
-  if (ids.length === 0) return;
-
-  const { data: dispositivos, error: dispositivosError } = await supabase
-    .from('dispositivos_notificaciones')
-    .select('expo_push_token')
-    .in('usuario_id', ids)
-    .eq('activo', true);
-
-  if (dispositivosError) throw dispositivosError;
-
-  await enviarPush(
-    (dispositivos ?? []).map((dispositivo) => dispositivo.expo_push_token),
-    datosPush,
-  );
+  const { error } = await supabase.functions.invoke('notificaciones', {
+    body: { accion: 'enviar_por_perfiles', perfiles, datosPush },
+  });
+  if (error) throw error;
 }
 
 export async function notificarUsuario(usuarioId: string, datosPush: DatosPush) {
   if (!isNotificationsSupported()) return;
 
-  const { data: dispositivos, error } = await supabase
-    .from('dispositivos_notificaciones')
-    .select('expo_push_token')
-    .eq('usuario_id', usuarioId)
-    .eq('activo', true);
-
+  const { error } = await supabase.functions.invoke('notificaciones', {
+    body: { accion: 'enviar_a_usuario', usuarioId, datosPush },
+  });
   if (error) throw error;
+}
 
-  await enviarPush(
-    (dispositivos ?? []).map((dispositivo) => dispositivo.expo_push_token),
-    datosPush,
-  );
+export function setupNotificationListeners(
+  onNotificationReceived?: (notification: unknown) => void,
+  onNotificationTapped?: (response: unknown) => void,
+) {
+  if (!isNotificationsSupported()) return () => undefined;
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications');
+    const receivedSubscription = onNotificationReceived
+      ? Notifications.addNotificationReceivedListener(onNotificationReceived)
+      : null;
+    const responseSubscription = onNotificationTapped
+      ? Notifications.addNotificationResponseReceivedListener(onNotificationTapped)
+      : null;
+
+    return () => {
+      receivedSubscription?.remove();
+      responseSubscription?.remove();
+    };
+  } catch {
+    return () => undefined;
+  }
+}
+
+export async function getInitialNotificationResponse() {
+  if (!isNotificationsSupported()) return null;
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Notifications = require('expo-notifications');
+    return await Notifications.getLastNotificationResponseAsync();
+  } catch {
+    return null;
+  }
 }

@@ -1,6 +1,9 @@
 import React, { ReactNode, createContext, useContext, useState } from 'react';
 import { useEffect } from 'react';
-import { registrarDispositivoParaNotificaciones } from '../../src/services/notifications';
+import {
+    desactivarDispositivoParaNotificaciones,
+    registrarDispositivoParaNotificaciones,
+} from '../../src/services/notifications';
 //estos son los datos que devuelve supabase al iniciar sesión
 export interface Usuario {
     id: string
@@ -15,7 +18,7 @@ export interface Usuario {
 interface AuthContextType {
     usuario: Usuario | null;
     guardarUsuario: (usuario: Usuario) => void;
-    cerrarSesion: () => void;
+    cerrarSesion: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -36,8 +39,14 @@ export function AuthProvider({children}: {children: ReactNode}){
         SetUsuario(nuevoUsuario);
     }
 
-    const cerrarSesion = () => {
-        SetUsuario(null);
+    const cerrarSesion = async () => {
+        try {
+            await desactivarDispositivoParaNotificaciones();
+        } catch (error: unknown) {
+            console.warn('No se pudo desactivar el dispositivo para notificaciones:', error);
+        } finally {
+            SetUsuario(null);
+        }
     }
 
     return (

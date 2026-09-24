@@ -1,7 +1,10 @@
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNavigationContainerRef, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import AuthStack from './AuthStack';
 import { useAuth } from '@/lib/context/AuthContext';
 import AppStack from './AppStack';
+import type { AppStackParamList } from './types';
+
+export const navigationRef = createNavigationContainerRef<AppStackParamList>();
 
 const temaAplicacion = {
   ...DefaultTheme,
@@ -11,7 +14,7 @@ const temaAplicacion = {
 export default function AppNavigation() {
   const { usuario } = useAuth();
   return (
-    <NavigationContainer theme={temaAplicacion}>
+    <NavigationContainer ref={navigationRef} theme={temaAplicacion}>
       {/* Si hay usuario autenticado entra a la app, si no, va al Login/Registro */}
       {usuario ? <AppStack /> : <AuthStack />}
     </NavigationContainer>

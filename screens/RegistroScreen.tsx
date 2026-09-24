@@ -167,7 +167,7 @@ export default function RegistroScreen({ navigation }: any) {
         });
       }
 
-      void notificarPerfiles(['dueño', 'dueno', 'supervisor'], {
+      void notificarPerfiles(['dueño', 'supervisor'], {
         titulo: 'Nuevo cliente pendiente',
         mensaje: `${nombre.trim()} ${apellido.trim()} espera aprobación.`,
         datos: { tipo: 'cliente_pendiente' },

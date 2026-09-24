@@ -147,7 +147,7 @@ export default function HomeScreen() {
       onConfirm: async () => {
         await withLoading('CERRANDO SESIÓN', async () => {
           await new Promise((resolve) => setTimeout(resolve, 700));
-          cerrarSesion();
+          await cerrarSesion();
         });
       },
     });
