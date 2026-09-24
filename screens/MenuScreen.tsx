@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProductoCard } from '../components/ProductoCard';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 
 const PRODUCTOS_MENU = [
   {
@@ -65,6 +66,7 @@ export const MenuScreen = ({ route }: any) => {
   const numeroMesa = route?.params?.numeroMesa || "1";
   const [categoriaActiva, setCategoriaActiva] = useState('Comidas');
   const [listHeight, setListHeight] = useState(0);
+  const navigation = useNavigation();
 
   const productosFiltrados = PRODUCTOS_MENU.filter(p => p.categoria === categoriaActiva);
 
@@ -74,7 +76,12 @@ export const MenuScreen = ({ route }: any) => {
       <View style={styles.header}>
         <View style={styles.titleContainer}>
           <Text style={styles.title}>Mesa {numeroMesa}</Text>
-          <Text style={styles.subtitle}>FlorDeMuzza</Text>
+
+          <TouchableOpacity onPress={() => navigation.goBack()} style={{ paddingRight: 10 }}>
+            <Ionicons name="arrow-back" size={26} color="#FFF" />
+          </TouchableOpacity>
+
+
         </View>
         <TouchableOpacity style={styles.submitButton}>
           <Ionicons name="chatbubbles" size={18} color="#FFF" style={{ marginRight: 6 }} />
