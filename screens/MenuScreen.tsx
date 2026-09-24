@@ -3,6 +3,7 @@ import { View, Text, FlatList, StyleSheet, TouchableOpacity } from 'react-native
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProductoCard } from '../components/ProductoCard';
 import { Ionicons } from '@expo/vector-icons';
+import { ChatMozoModal } from '../components/ChatMozoModal';
 import { useNavigation } from '@react-navigation/native';
 
 const PRODUCTOS_MENU = [
@@ -66,6 +67,7 @@ export const MenuScreen = ({ route }: any) => {
   const numeroMesa = route?.params?.numeroMesa || "1";
   const [categoriaActiva, setCategoriaActiva] = useState('Comidas');
   const [listHeight, setListHeight] = useState(0);
+  const [chatMozoVisible, setChatMozoVisible] = useState(false);
   const navigation = useNavigation();
 
   const productosFiltrados = PRODUCTOS_MENU.filter(p => p.categoria === categoriaActiva);
@@ -83,10 +85,14 @@ export const MenuScreen = ({ route }: any) => {
 
 
         </View>
-        <TouchableOpacity style={styles.submitButton}>
+        <TouchableOpacity 
+          style={styles.submitButton} 
+          onPress={() => setChatMozoVisible(true)}
+        >
           <Ionicons name="chatbubbles" size={18} color="#FFF" style={{ marginRight: 6 }} />
           <Text style={styles.submitButtonText}>Llamar Mozo</Text>
         </TouchableOpacity>
+        
       </View>
 
       <View style={styles.pillCarousel}>
@@ -130,6 +136,12 @@ export const MenuScreen = ({ route }: any) => {
           />
         )}
       </View>
+
+      <ChatMozoModal
+        visible={chatMozoVisible}
+        numeroMesa={numeroMesa}
+        onClose={() => setChatMozoVisible(false)}
+      />
     </LinearGradient>
   );
 };
