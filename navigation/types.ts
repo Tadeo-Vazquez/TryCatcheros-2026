@@ -15,4 +15,5 @@ export type AppStackParamList = {
   GestionClientes: undefined;
   RegistroClienteMetre: undefined; 
   Menu: { numeroMesa?: string | undefined };
+  ConsultasMozo: undefined;
 };

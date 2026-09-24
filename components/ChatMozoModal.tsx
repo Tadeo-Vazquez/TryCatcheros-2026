@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { notificarPerfiles, notificarUsuario } from '@/src/services/notifications';
 import {
   View,
   Text,
@@ -14,6 +15,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/context/AuthContext';
+
 
 interface MensajeChat {
   id: string;
@@ -108,22 +110,56 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
     };
   }, [visible, numMesa]);
 
+
   const handleEnviar = async () => {
-    const texto = nuevoMensaje.trim();
-    if (!texto || !usuario?.id) return;
+  const texto = nuevoMensaje.trim();
+  if (!texto || !usuario?.id) return;
 
-    setNuevoMensaje('');
+  setNuevoMensaje('');
 
-    const { error } = await supabase.from('consultas_mozo').insert({
-      mesa_numero: numMesa,
-      emisor_id: usuario.id,
-      mensaje: texto,
-    });
+  // 1. Guardar mensaje en base de datos
+  const { error } = await supabase.from('consultas_mozo').insert({
+    mesa_numero: numMesa,
+    emisor_id: usuario.id,
+    mensaje: texto,
+  });
 
-    if (error) {
-      console.error('Error enviando consulta al mozo:', error.message);
+  if (error) {
+    console.error('Error enviando consulta al mozo:', error.message);
+    return;
+  }
+
+  const esMozo = usuario?.perfil?.toLowerCase() === 'mozo';
+
+  if (!esMozo) {
+    // Si el emisor es CLIENTE -> notificar a todos los mozos
+    void notificarPerfiles(['mozo'], {
+      titulo: `Consulta - Mesa #${numMesa}`,
+      mensaje: `${usuario.nombre || 'El cliente'} envió un mensaje: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
+      datos: { tipo: 'consulta_mozo', mesa: String(numMesa) },
+    }).catch((err) => console.warn('Error push mozo:', err));
+  } else {
+    // Si el emisor es MOZO -> buscar quién es el cliente asignado a esta mesa para notificarlo
+    try {
+      const { data: esperaCliente } = await supabase
+        .from('lista_espera')
+        .select('cliente_id, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
+        .eq('estado', 'asignado')
+        .filter('mesa.numero', 'eq', numMesa)
+        .maybeSingle();
+
+      if (esperaCliente?.cliente_id) {
+        void notificarUsuario(esperaCliente.cliente_id, {
+          titulo: `Respuesta del Mozo - Mesa #${numMesa}`,
+          mensaje: `${usuario.nombre || 'El mozo'}: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
+          datos: { tipo: 'respuesta_mozo', mesa: String(numMesa) },
+        }).catch((err) => console.warn('Error push cliente:', err));
+      }
+    } catch (e) {
+      console.warn('No se pudo identificar cliente para push:', e);
     }
-  };
+  }
+};
 
   const formatearHora = (fechaIso: string) => {
     try {
