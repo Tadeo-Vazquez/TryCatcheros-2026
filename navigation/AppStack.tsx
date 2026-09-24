@@ -10,6 +10,7 @@ import ListaEsperaScreen from '../screens/ListaEsperaScreen';
 import { MenuScreen } from '../screens/MenuScreen';
 import type { AppStackParamList } from './types';
 import RegistroScreen from '../screens/RegistroScreen';
+import ConsultasMozoScreen from '../screens/ConsultasMozoScreen';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
@@ -31,6 +32,7 @@ export default function AppStack() {
       <Stack.Screen name="CargarProductos" component={CargarProductosScreen} />
       <Stack.Screen name="GestionClientes" component={GestionClientesScreen} />
       <Stack.Screen name="RegistroClienteMetre" component={RegistroScreen} />
+      <Stack.Screen name="ConsultasMozo" component={ConsultasMozoScreen} />
 
       {/* esta es la vista que debe desplegarse al escanear el QR de la mesa */}
       <Stack.Screen name="Menu" component={MenuScreen} />

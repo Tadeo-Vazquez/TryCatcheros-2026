@@ -44,6 +44,7 @@ export default function HomeScreen() {
   const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
   const esCantinero = perfil === 'cantinero';
   const esCocinero = perfil === 'cocinero';
+  const esMozo = perfil === 'mozo';
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
 
   const acciones: Accion[] = esAdministrador
@@ -121,6 +122,17 @@ export default function HomeScreen() {
             disponible: false,
           },
         ]
+          : esMozo
+        ? [
+            {
+              titulo: 'Consultas de clientes',
+              descripcion: 'Responder mensajes y llamados de mesas',
+              icono: 'chatbubbles-outline',
+              color: '#F4A261',
+              onPress: () => navigation.navigate('ConsultasMozo'),
+              disponible: true,
+            },
+          ] 
       : [
           {
             titulo: 'Mis reservas',
