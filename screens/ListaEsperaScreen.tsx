@@ -453,23 +453,35 @@ export default function ListaEsperaScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Asignar mesa</Text>
-            <Text style={styles.clientText}>
+            <View style={styles.modalHeading}>
+              <Ionicons name="grid-outline" size={22} color="#F4A261" />
+              <Text style={styles.modalTitle}>Asignar mesa</Text>
+            </View>
+            <Text style={styles.modalDescription}>
               Elegí una mesa libre para este cliente.
             </Text>
             {mesas.map((mesa) => (
               <Pressable
                 key={mesa.id}
-                style={styles.mesaOption}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.mesaOption,
+                  pressed && styles.mesaOptionPressed,
+                ]}
                 onPress={() => void asignarMesa(mesa)}
               >
                 <Text style={styles.mesaText}>Mesa {mesa.numero}</Text>
+                <Ionicons name="chevron-forward" size={20} color="#F4A261" />
               </Pressable>
             ))}
             {mesas.length === 0 && (
-              <Text style={styles.empty}>No hay mesas libres.</Text>
+              <Text style={styles.modalDescription}>No hay mesas libres.</Text>
             )}
-            <Pressable onPress={() => setMesaParaAsignar(null)}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.cancelButton}
+              onPress={() => setMesaParaAsignar(null)}
+            >
               <Text style={styles.cancelText}>Cancelar</Text>
             </Pressable>
           </View>
@@ -586,40 +598,67 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.72)",
     flex: 1,
     justifyContent: "center",
-    padding: 22,
+    padding: 24,
   },
   modalCard: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: "#1A0804",
+    borderColor: "#7A3D2C",
     borderRadius: 16,
-    padding: 22,
+    borderWidth: 1,
+    maxWidth: 440,
+    padding: 20,
     width: "100%",
   },
+  modalHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 5,
+  },
   modalTitle: {
-    color: "#104F51",
-    fontSize: 21,
+    color: "#FFF7ED",
+    fontSize: 20,
     fontWeight: "800",
-    marginBottom: 6,
+  },
+  modalDescription: {
+    color: "#D9B8A6",
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 10,
   },
   mesaOption: {
-    backgroundColor: "#D95D39",
-    borderRadius: 8,
-    marginTop: 11,
-    padding: 13,
+    alignItems: "center",
+    backgroundColor: "#2E0C0A",
+    borderColor: "#52261E",
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 8,
+    minHeight: 50,
+    paddingHorizontal: 14,
+  },
+  mesaOptionPressed: {
+    backgroundColor: "#52261E",
   },
   mesaText: {
     color: "#FFF7ED",
     fontSize: 15,
     fontWeight: "800",
-    textAlign: "center",
+  },
+  cancelButton: {
+    alignSelf: "flex-end",
+    marginTop: 10,
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 10,
   },
   cancelText: {
-    color: "#104F51",
+    color: "#D9B8A6",
     fontSize: 14,
     fontWeight: "800",
-    marginTop: 17,
-    textAlign: "center",
   },
 });

@@ -1,11 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, FlatList, Image, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { View, Text, FlatList, Image, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-
-const { width } = Dimensions.get('window');
 
 const CarruselImagenes = ({ imagenes }: { imagenes: string[] }) => {
   const [indiceActual, setIndiceActual] = useState(0);
+  const [anchoCarrusel, setAnchoCarrusel] = useState(0);
   const flatListRef = useRef<FlatList>(null);
 
   const onScroll = (event: any) => {
@@ -23,34 +22,34 @@ const CarruselImagenes = ({ imagenes }: { imagenes: string[] }) => {
   };
 
   return (
-    <View style={styles.carouselContainer}>
-      <FlatList
-        ref={flatListRef}
-        data={imagenes}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        keyExtractor={(_, index) => index.toString()}
-        getItemLayout={(_, index) => ({
-          length: width,
-          offset: width * index,
-          index,
-        })}
-        // Se le asigna flex: 1 a la lista para que tome el alto del contenedor padre
-        style={{ flex: 1 }} 
-        renderItem={({ item }) => (
-          // SOLUCIÓN DEFINITIVA: height: '100%' en listas horizontales en lugar de flex: 1
-          <View style={{ width: width, height: 350, backgroundColor: '#110502' }}>
-            <Image 
-              source={{ uri: item }} 
-              style={{ width: '100%', height: '100%', resizeMode: 'cover', opacity: 0.9 }} 
-            />
-          </View>
-        )}
-      />
+    <View
+      style={styles.carouselContainer}
+      onLayout={(event) => setAnchoCarrusel(event.nativeEvent.layout.width)}
+    >
+      {anchoCarrusel > 0 && (
+        <FlatList
+          ref={flatListRef}
+          data={imagenes}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          bounces={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          keyExtractor={(_, index) => index.toString()}
+          getItemLayout={(_, index) => ({
+            length: anchoCarrusel,
+            offset: anchoCarrusel * index,
+            index,
+          })}
+          style={styles.imageList}
+          renderItem={({ item }) => (
+            <View style={[styles.imageSlide, { width: anchoCarrusel }]}>
+              <Image source={{ uri: item }} style={styles.productImage} />
+            </View>
+          )}
+        />
+      )}
 
       {/* Flechas */}
       {indiceActual > 0 && (
@@ -89,7 +88,7 @@ const CarruselImagenes = ({ imagenes }: { imagenes: string[] }) => {
 
 export const ProductoCard = ({ producto, availableHeight }: { producto: any, availableHeight: number }) => (
   // El fallback de 600 evita que la app muera si availableHeight tarda un milisegundo en calcularse
-  <View style={[styles.card, { height: availableHeight > 0 ? availableHeight : 600, width: width }]}>
+  <View style={[styles.card, { height: availableHeight > 0 ? availableHeight : 600 }]}>
     <CarruselImagenes imagenes={producto.imagenes} />
     
     <View style={styles.infoContainer}>
@@ -110,17 +109,32 @@ export const ProductoCard = ({ producto, availableHeight }: { producto: any, ava
 const styles = StyleSheet.create({
   card: {
     backgroundColor: 'transparent',
-    width: width,
+    width: '100%',
   },
   carouselContainer: {
     flex: 1, // Toma todo el alto que sobra arriba de los textos
-    width: width,
+    width: '100%',
     justifyContent: 'center',
+  },
+  imageList: {
+    flex: 1,
+  },
+  imageSlide: {
+    alignItems: 'center',
+    backgroundColor: '#110502',
+    height: '100%',
+    justifyContent: 'center',
+  },
+  productImage: {
+    width: '100%',
+    height: '100%',
+    opacity: 0.9,
+    resizeMode: 'cover',
   },
   arrowButton: {
     position: 'absolute',
-    top: '50%', 
-    marginTop: -70, 
+    top: '50%',
+    transform: [{ translateY: -20 }],
     width: 40,
     height: 40,
     backgroundColor: 'rgba(29, 11, 7, 0.7)', 
@@ -164,7 +178,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#C59D89',
   },
   infoContainer: {
-    width: width, 
+    width: '100%',
     padding: 20,
     backgroundColor: '#1C0904', 
     borderTopWidth: 2,

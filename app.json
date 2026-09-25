@@ -1,8 +1,8 @@
 {
   "expo": {
-    "owner": "tadeovazquez06",
+    "owner": "trycatcheros",
     "name": "La Estancia Argentina",
-    "slug": "TryCatcheros-2026",
+    "slug": "trycatcheros",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon-apk.png",
@@ -33,7 +33,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon-apk.png",
+          "icon": "./assets/images/icon-notificaciones.png",
           "color": "#197B7D",
           "sounds": [
             "./assets/sonidos/notificacion.wav"
@@ -58,7 +58,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "f524e734-d639-472a-aa85-f8762980817a"
+        "projectId": "eaa7c250-1282-4ccf-8cc6-50eb9f52f59b"
       }
     }
   }

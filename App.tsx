@@ -3,7 +3,7 @@ import 'react-native-gesture-handler';
 import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AppSplashScreen from './components/AppSplashScreen';
 import AppModal from './components/AppModal';
@@ -11,7 +11,6 @@ import LoadingProvider from './components/LoadingProvider';
 import AppNavigation from './navigation';
 import { AuthProvider } from './lib/context/AuthContext';
 import { registerForPushNotificationsAsync, setupNotificationHandler } from './src/services/notifications';
-
 
 // Mantiene visible la splash nativa de Expo mientras se monta la aplicación.
 void SplashScreen.preventAutoHideAsync();
@@ -44,24 +43,26 @@ export default function App() {
   
   return (
     <AuthProvider>
-    <SafeAreaProvider>
-      <StatusBar style="light" />
-      {presentacionFinalizada ? (
-        // Cuando termina la presentación, se muestra la navegación normal.
-        <>
-          <AppNavigation />
-          <AppModal />
-          <LoadingProvider />
-        </>
-      ) : (
-        // Mientras tanto, se muestra la splash animada con logo e integrantes.
-        <>
-          <AppSplashScreen onFinish={finalizarPresentacion} />
-          <AppModal />
-          <LoadingProvider />
-        </>
-      )}
-    </SafeAreaProvider>
-      </AuthProvider>
+      <SafeAreaProvider>
+        <StatusBar style="light" />
+        {presentacionFinalizada ? (
+          // Cuando termina la presentación, se muestra la navegación normal.
+          <>
+            <SafeAreaView edges={['bottom']} style={{ flex: 1 }}>
+              <AppNavigation />
+            </SafeAreaView>
+            <AppModal />
+            <LoadingProvider />
+          </>
+        ) : (
+          // Mientras tanto, se muestra la splash animada con logo e integrantes.
+          <>
+            <AppSplashScreen onFinish={finalizarPresentacion} />
+            <AppModal />
+            <LoadingProvider />
+          </>
+        )}
+      </SafeAreaProvider>
+    </AuthProvider>
   );
 }
