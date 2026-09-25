@@ -1,10 +1,12 @@
+import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { useAuth } from '../lib/context/AuthContext';
+import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
@@ -45,7 +47,53 @@ export default function HomeScreen() {
   const esCantinero = perfil === 'cantinero';
   const esCocinero = perfil === 'cocinero';
   const esMozo = perfil === 'mozo';
+  const clienteId = esCliente ? usuario?.id : undefined;
+  const [tieneMesaAsignada, setTieneMesaAsignada] = useState(false);
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
+
+  const cargarEstadoMesa = useCallback(async () => {
+    if (!clienteId) return;
+
+    const { data, error } = await supabase
+      .from('lista_espera')
+      .select('id')
+      .eq('cliente_id', clienteId)
+      .eq('estado', 'asignado')
+      .maybeSingle();
+
+    if (error) {
+      console.error('Error consultando la mesa asignada:', error);
+      setTieneMesaAsignada(false);
+      return;
+    }
+
+    setTieneMesaAsignada(Boolean(data));
+  }, [clienteId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!clienteId) return;
+
+      void cargarEstadoMesa();
+      const canal = supabase
+        .channel(`home_lista_espera_${clienteId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'lista_espera',
+            filter: `cliente_id=eq.${clienteId}`,
+          },
+          () => void cargarEstadoMesa(),
+        )
+        .subscribe();
+
+      return () => {
+        void supabase.removeChannel(canal);
+      };
+    }, [cargarEstadoMesa, clienteId]),
+  );
 
   const acciones: Accion[] = esAdministrador
     ? [
@@ -102,6 +150,17 @@ export default function HomeScreen() {
               color: '#F4A261',
               onPress: () => navigation.navigate('ListaEspera'),
               disponible: true,
+            },
+            {
+              titulo: 'Escanear QR de mesa',
+              descripcion: tieneMesaAsignada
+                ? 'Escaneá el código QR de tu mesa asignada'
+                : 'Esperá a que te asignen una mesa',
+              icono: 'qr-code-outline',
+              color: '#F4A261',
+              onPress: () =>
+                navigation.navigate('ListaEspera', { iniciarEscaneoMesa: true }),
+              disponible: tieneMesaAsignada,
             },
           ]
         : esCocinero || esCantinero

@@ -13,7 +13,8 @@ import {
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { useAuth } from "../lib/context/AuthContext";
@@ -53,6 +54,7 @@ const errorModal = (message: string) =>
 
 export default function ListaEsperaScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const route = useRoute<RouteProp<AppStackParamList, "ListaEspera">>();
   const { usuario } = useAuth();
   const esMetre = usuario?.perfil?.toLowerCase() === "metre";
   const [esperas, setEsperas] = useState<Espera[]>([]);
@@ -134,8 +136,27 @@ export default function ListaEsperaScreen() {
     setEscaneando(true);
   };
 
-  const abrirEscanerMesa = async () => {
-    if (obtenerNumeroMesa(miEspera?.mesa) === undefined) {
+  const abrirEscanerMesa = useCallback(async () => {
+    if (!usuario?.id) return;
+
+    const { data, error } = await supabase
+      .from("lista_espera")
+      .select(
+        "id, cliente_id, estado, creado_en, mesa:mesas!lista_espera_mesa_id_fkey(numero)",
+      )
+      .eq("cliente_id", usuario.id)
+      .eq("estado", "asignado")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Error verificando la mesa asignada:", error);
+      errorModal("No se pudo verificar la mesa asignada. Intentá nuevamente.");
+      return;
+    }
+
+    const esperaActual = (data ?? null) as Espera | null;
+    setMiEspera(esperaActual);
+    if (obtenerNumeroMesa(esperaActual?.mesa) === undefined) {
       errorModal("Todavía no hay una mesa asignada para vincular.");
       return;
     }
@@ -149,7 +170,18 @@ export default function ListaEsperaScreen() {
     setYaEscaneado(false);
     setTipoEscaneo("mesa");
     setEscaneando(true);
-  };
+  }, [permission?.granted, requestPermission, usuario]);
+
+  useEffect(() => {
+    if (cargando || !route.params?.iniciarEscaneoMesa) return;
+
+    const inicioEscaner = setTimeout(() => {
+      navigation.setParams({ iniciarEscaneoMesa: undefined });
+      void abrirEscanerMesa();
+    }, 0);
+
+    return () => clearTimeout(inicioEscaner);
+  }, [abrirEscanerMesa, cargando, navigation, route.params?.iniciarEscaneoMesa]);
 
   const solicitarMesa = async (data: string) => {
     if (yaEscaneado) return;
@@ -505,7 +537,7 @@ const styles = StyleSheet.create({
     gap: 15,
     marginBottom: 24,
   },
-  title: { color: "#FFF7ED", flex: 1, fontSize: 25, fontWeight: "800" },
+  title: { color: "#FFF7ED", flex: 1, fontSize: 27, fontWeight: "800" },
   reloadButton: {
     alignItems: "center",
     backgroundColor: "rgba(18,5,3,0.3)",
@@ -545,18 +577,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 38,
   },
-  buttonText: { color: "#FFF7ED", fontSize: 12, fontWeight: "800" },
+  buttonText: { color: "#FFF7ED", fontSize: 14, fontWeight: "800" },
   clientBody: { flex: 1, justifyContent: "center" },
   clientTitle: {
     color: "#FFF7ED",
-    fontSize: 21,
+    fontSize: 23,
     fontWeight: "800",
     textAlign: "center",
   },
   clientText: {
     color: "#D9F4E7",
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 24,
     marginTop: 9,
     textAlign: "center",
   },
