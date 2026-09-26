@@ -103,7 +103,7 @@ assets/          Íconos e imágenes del proyecto.
 <img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://github.com/user-attachments/assets/0112ab21-5243-454a-9a1d-313e6571fb8e" />
 
 ## QRs Mesas
-<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://supabase.com/dashboard/project/odwpvvpdmqmqoghyyhyo/storage/files/buckets/qrMesas?path=mesas&preview=qr_mesa_1_1790128537790.svg" />
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_1_1790128537790.svg" />
 
 
 
