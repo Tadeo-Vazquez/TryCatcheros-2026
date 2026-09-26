@@ -9,7 +9,7 @@ export type AppStackParamList = {
   Inicio: undefined;
   GestionMesas: undefined;
   CodigoIngreso: undefined;
-  ListaEspera: undefined;
+  ListaEspera: { iniciarEscaneoMesa?: boolean } | undefined;
   AltaEmpleados: undefined;
   CargarProductos: undefined;
   GestionClientes: undefined;

@@ -192,8 +192,8 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.container}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.keyboardAvoidingView}
         >
           {/* Cabecera */}
           <View style={styles.header}>
@@ -275,6 +275,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
               <Ionicons name="send" size={18} color="#FFF" />
             </TouchableOpacity>
           </View>
+          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -286,6 +287,10 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  keyboardAvoidingView: {
+    flex: 1,
     justifyContent: 'flex-end',
   },
   container: {

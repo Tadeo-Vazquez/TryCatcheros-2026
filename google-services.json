@@ -7,26 +7,7 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:239012606733:android:6659bbd2cc4382e8ec7644",
-        "android_client_info": {
-          "package_name": "com.tadeovazquez06.TryCatcheros2026"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDaJoLXLNdgFbu1YxUT33aIlmNTuuakNEk"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:239012606733:android:ddbea9a90eb6c8ddec7644",
+        "mobilesdk_app_id": "1:239012606733:android:f4bf3a6b0b1ade76ec7644",
         "android_client_info": {
           "package_name": "com.trycatcheros.app"
         }

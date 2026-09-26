@@ -20,7 +20,7 @@ import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
-import { enviarMailRegistroAprobado } from '../services/email';
+import { enviarMailRegistroFinalizado } from '../services/email';
 import { notificarUsuario } from '../src/services/notifications';
 
 type Cliente = {
@@ -33,6 +33,11 @@ type Cliente = {
 };
 
 const ESTADOS_VISIBLES = ['pendiente', 'aprobado', 'rechazado'];
+const FILTROS_CLIENTES = [
+  { estado: 'pendiente', etiqueta: 'Pendientes' },
+  { estado: 'aprobado', etiqueta: 'Aprobados' },
+  { estado: 'rechazado', etiqueta: 'Rechazados' },
+] as const;
 
 export default function GestionClientesScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
@@ -41,6 +46,7 @@ export default function GestionClientesScreen() {
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
+  const [filtroActivo, setFiltroActivo] = useState<(typeof ESTADOS_VISIBLES)[number]>('pendiente');
 
   const cargarClientes = useCallback(async () => {
     const { data, error } = await supabase
@@ -102,10 +108,21 @@ export default function GestionClientesScreen() {
             }).catch((notificationError: unknown) => {
               console.warn('No se pudo enviar la notificación de aprobación:', notificationError);
             });
-            void enviarMailRegistroAprobado(cliente.email, `${cliente.nombre} ${cliente.apellido}`).catch((mailError: unknown) => {
-              console.error('No se pudo enviar el mail de aprobación:', mailError);
-            });
           }
+          console.log('[Email] Enviando decisión de registro:', {
+            estado,
+            destinatario: cliente.email,
+            clienteId: cliente.id,
+          });
+          void enviarMailRegistroFinalizado(
+            cliente.email,
+            `${cliente.nombre} ${cliente.apellido}`,
+            estado,
+          ).then(() => {
+            console.log(`[Email] Mail de registro ${estado} enviado correctamente.`);
+          }).catch((mailError: unknown) => {
+            console.error(`No se pudo enviar el mail de registro ${estado}:`, mailError);
+          });
           setClientes((actuales) =>
             actuales.map((actual) =>
               actual.id === cliente.id ? { ...actual, estado_aprobacion: estado } : actual,
@@ -189,6 +206,8 @@ export default function GestionClientesScreen() {
     );
   };
 
+  const clientesFiltrados = clientes.filter((cliente) => cliente.estado_aprobacion === filtroActivo);
+
   return (
     <LinearGradient colors={['#C27800', '#814c44', '#460000']} style={styles.container}>
       <View style={styles.header}>
@@ -203,15 +222,35 @@ export default function GestionClientesScreen() {
       {cargando ? (
         <ActivityIndicator size="large" color="#FFF7ED" style={styles.cargando} />
       ) : (
-        <FlatList
-          data={clientes}
-          keyExtractor={(item) => item.id}
-          renderItem={renderCliente}
-          contentContainerStyle={clientes.length ? styles.lista : styles.listaVacia}
-          refreshControl={<RefreshControl refreshing={actualizando} onRefresh={refrescar} tintColor="#FFF7ED" />}
-          ListEmptyComponent={<Text style={styles.vacio}>No hay clientes registrados para mostrar.</Text>}
-          showsVerticalScrollIndicator={false}
-        />
+        <>
+          <View style={styles.filtros} accessibilityRole="tablist">
+            {FILTROS_CLIENTES.map(({ estado, etiqueta }) => {
+              const seleccionado = filtroActivo === estado;
+              return (
+                <Pressable
+                  key={estado}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: seleccionado }}
+                  style={[styles.filtro, seleccionado && styles.filtroActivo]}
+                  onPress={() => setFiltroActivo(estado)}
+                >
+                  <Text style={[styles.filtroTexto, seleccionado && styles.filtroTextoActivo]}>
+                    {etiqueta}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <FlatList
+            data={clientesFiltrados}
+            keyExtractor={(item) => item.id}
+            renderItem={renderCliente}
+            contentContainerStyle={clientesFiltrados.length ? styles.lista : styles.listaVacia}
+            refreshControl={<RefreshControl refreshing={actualizando} onRefresh={refrescar} tintColor="#FFF7ED" />}
+            ListEmptyComponent={<Text style={styles.vacio}>No hay clientes {filtroActivo === 'pendiente' ? 'pendientes' : filtroActivo === 'aprobado' ? 'aprobados' : 'rechazados'} para mostrar.</Text>}
+            showsVerticalScrollIndicator={false}
+          />
+        </>
       )}
       <Button titulo="Volver al inicio" onPress={() => navigation.goBack()} style={styles.botonVolver} />
     </LinearGradient>
@@ -225,6 +264,11 @@ const styles = StyleSheet.create({
   title: { color: '#FFF7ED', fontSize: 25, fontWeight: '800' },
   subtitle: { color: '#D9F4E7', fontSize: 14, marginTop: 4 },
   cargando: { flex: 1 },
+  filtros: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  filtro: { alignItems: 'center', backgroundColor: 'rgba(18,5,3,0.38)', borderColor: 'rgba(255,255,255,0.2)', borderRadius: 10, borderWidth: 1, flex: 1, justifyContent: 'center', minHeight: 42, paddingHorizontal: 4 },
+  filtroActivo: { backgroundColor: '#F4A261', borderColor: '#F4A261' },
+  filtroTexto: { color: '#FFF7ED', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  filtroTextoActivo: { color: '#2E0C0A' },
   lista: { paddingBottom: 16, gap: 12 },
   listaVacia: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   vacio: { color: '#D9F4E7', fontSize: 16, textAlign: 'center' },

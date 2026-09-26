@@ -13,7 +13,8 @@ import {
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
+import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import { useAuth } from "../lib/context/AuthContext";
@@ -53,6 +54,7 @@ const errorModal = (message: string) =>
 
 export default function ListaEsperaScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const route = useRoute<RouteProp<AppStackParamList, "ListaEspera">>();
   const { usuario } = useAuth();
   const esMetre = usuario?.perfil?.toLowerCase() === "metre";
   const [esperas, setEsperas] = useState<Espera[]>([]);
@@ -134,8 +136,27 @@ export default function ListaEsperaScreen() {
     setEscaneando(true);
   };
 
-  const abrirEscanerMesa = async () => {
-    if (obtenerNumeroMesa(miEspera?.mesa) === undefined) {
+  const abrirEscanerMesa = useCallback(async () => {
+    if (!usuario?.id) return;
+
+    const { data, error } = await supabase
+      .from("lista_espera")
+      .select(
+        "id, cliente_id, estado, creado_en, mesa:mesas!lista_espera_mesa_id_fkey(numero)",
+      )
+      .eq("cliente_id", usuario.id)
+      .eq("estado", "asignado")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Error verificando la mesa asignada:", error);
+      errorModal("No se pudo verificar la mesa asignada. Intentá nuevamente.");
+      return;
+    }
+
+    const esperaActual = (data ?? null) as Espera | null;
+    setMiEspera(esperaActual);
+    if (obtenerNumeroMesa(esperaActual?.mesa) === undefined) {
       errorModal("Todavía no hay una mesa asignada para vincular.");
       return;
     }
@@ -149,7 +170,18 @@ export default function ListaEsperaScreen() {
     setYaEscaneado(false);
     setTipoEscaneo("mesa");
     setEscaneando(true);
-  };
+  }, [permission?.granted, requestPermission, usuario]);
+
+  useEffect(() => {
+    if (cargando || !route.params?.iniciarEscaneoMesa) return;
+
+    const inicioEscaner = setTimeout(() => {
+      navigation.setParams({ iniciarEscaneoMesa: undefined });
+      void abrirEscanerMesa();
+    }, 0);
+
+    return () => clearTimeout(inicioEscaner);
+  }, [abrirEscanerMesa, cargando, navigation, route.params?.iniciarEscaneoMesa]);
 
   const solicitarMesa = async (data: string) => {
     if (yaEscaneado) return;
@@ -410,11 +442,11 @@ export default function ListaEsperaScreen() {
                 No podés vincularte con otra mesa.
               </Text>
               <Pressable
-                style={styles.scanButton}
+                style={[styles.scanButton, styles.scanButtonVertical]}
                 onPress={() => void abrirEscanerMesa()}
               >
-                <Ionicons name="qr-code-outline" size={22} color="#FFF7ED" />
-                <Text style={styles.buttonText}>Escanear QR de mesa</Text>
+                <Ionicons name="qr-code-outline" size={72} color="#FFF7ED" />
+                <Text style={styles.buttonText}>Escanear QR de mi mesa</Text>
               </Pressable>
             </View>
           )}
@@ -453,23 +485,35 @@ export default function ListaEsperaScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Asignar mesa</Text>
-            <Text style={styles.clientText}>
+            <View style={styles.modalHeading}>
+              <Ionicons name="grid-outline" size={22} color="#F4A261" />
+              <Text style={styles.modalTitle}>Asignar mesa</Text>
+            </View>
+            <Text style={styles.modalDescription}>
               Elegí una mesa libre para este cliente.
             </Text>
             {mesas.map((mesa) => (
               <Pressable
                 key={mesa.id}
-                style={styles.mesaOption}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.mesaOption,
+                  pressed && styles.mesaOptionPressed,
+                ]}
                 onPress={() => void asignarMesa(mesa)}
               >
                 <Text style={styles.mesaText}>Mesa {mesa.numero}</Text>
+                <Ionicons name="chevron-forward" size={20} color="#F4A261" />
               </Pressable>
             ))}
             {mesas.length === 0 && (
-              <Text style={styles.empty}>No hay mesas libres.</Text>
+              <Text style={styles.modalDescription}>No hay mesas libres.</Text>
             )}
-            <Pressable onPress={() => setMesaParaAsignar(null)}>
+            <Pressable
+              accessibilityRole="button"
+              style={styles.cancelButton}
+              onPress={() => setMesaParaAsignar(null)}
+            >
               <Text style={styles.cancelText}>Cancelar</Text>
             </Pressable>
           </View>
@@ -493,7 +537,7 @@ const styles = StyleSheet.create({
     gap: 15,
     marginBottom: 24,
   },
-  title: { color: "#FFF7ED", flex: 1, fontSize: 25, fontWeight: "800" },
+  title: { color: "#FFF7ED", flex: 1, fontSize: 27, fontWeight: "800" },
   reloadButton: {
     alignItems: "center",
     backgroundColor: "rgba(18,5,3,0.3)",
@@ -533,18 +577,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 38,
   },
-  buttonText: { color: "#FFF7ED", fontSize: 12, fontWeight: "800" },
+  buttonText: { color: "#FFF7ED", fontSize: 14, fontWeight: "800" },
   clientBody: { flex: 1, justifyContent: "center" },
   clientTitle: {
     color: "#FFF7ED",
-    fontSize: 21,
+    fontSize: 23,
     fontWeight: "800",
     textAlign: "center",
   },
   clientText: {
     color: "#D9F4E7",
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 24,
     marginTop: 9,
     textAlign: "center",
   },
@@ -558,6 +602,7 @@ const styles = StyleSheet.create({
     marginTop: 25,
     padding: 15,
   },
+  scanButtonVertical: { flexDirection: "column" },
   statusCard: {
     alignItems: "center",
     backgroundColor: "rgba(18,5,3,0.55)",
@@ -586,40 +631,67 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.75)",
+    backgroundColor: "rgba(0,0,0,0.72)",
     flex: 1,
     justifyContent: "center",
-    padding: 22,
+    padding: 24,
   },
   modalCard: {
-    backgroundColor: "#FFF7ED",
+    backgroundColor: "#1A0804",
+    borderColor: "#7A3D2C",
     borderRadius: 16,
-    padding: 22,
+    borderWidth: 1,
+    maxWidth: 440,
+    padding: 20,
     width: "100%",
   },
+  modalHeading: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 5,
+  },
   modalTitle: {
-    color: "#104F51",
-    fontSize: 21,
+    color: "#FFF7ED",
+    fontSize: 20,
     fontWeight: "800",
-    marginBottom: 6,
+  },
+  modalDescription: {
+    color: "#D9B8A6",
+    fontSize: 14,
+    lineHeight: 20,
+    marginBottom: 10,
   },
   mesaOption: {
-    backgroundColor: "#D95D39",
-    borderRadius: 8,
-    marginTop: 11,
-    padding: 13,
+    alignItems: "center",
+    backgroundColor: "#2E0C0A",
+    borderColor: "#52261E",
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 8,
+    minHeight: 50,
+    paddingHorizontal: 14,
+  },
+  mesaOptionPressed: {
+    backgroundColor: "#52261E",
   },
   mesaText: {
     color: "#FFF7ED",
     fontSize: 15,
     fontWeight: "800",
-    textAlign: "center",
+  },
+  cancelButton: {
+    alignSelf: "flex-end",
+    marginTop: 10,
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: 10,
   },
   cancelText: {
-    color: "#104F51",
+    color: "#D9B8A6",
     fontSize: 14,
     fontWeight: "800",
-    marginTop: 17,
-    textAlign: "center",
   },
 });
