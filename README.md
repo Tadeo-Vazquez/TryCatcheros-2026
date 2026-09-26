@@ -98,6 +98,10 @@ assets/          Íconos e imágenes del proyecto.
 ### 13.
 <img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/5148d873-f9c4-44e1-a064-400ce1c9e7d9" />
 
+### 14. Chat de mozo cliente , falta levantarlo unos pixeles
+<img width="360" height="820" alt="image" src="https://github.com/user-attachments/assets/b4471f9c-92c0-4500-8810-fec13e0336e3" />
+
+
 # QRs 
 ## Acceso lista de espera
 <img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://github.com/user-attachments/assets/0112ab21-5243-454a-9a1d-313e6571fb8e" />
