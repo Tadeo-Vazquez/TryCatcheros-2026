@@ -36,12 +36,12 @@ assets/          Íconos e imágenes del proyecto.
 | Reutilizar logica de la pantalla de agregar comida para la pantalla de agregar bebida | Tadeo Vázquez | 10/9 | 10/9 | vazquezBranch |  |
 | Desarrollo de la logica y relacion con supabase de la pantalla de agregar mesa | Emiliano García | 9/9 | 11/9 | garciaBranch | Problema con libreria response-blob que generaba jpg corruptos. Arreglado usando expo-file-system |
 | Desarrollo de la logica y relacion con supabase de la pantalla de creacion de un cliente registrado | Joel Monzón | 9/9 | 11/9 | monzonBranch | Problemas con librerias deprecadas que quedaron de versiones anteriores de la app |
-| Diseño del home de cada rol | Vazquez Tadeo | 12/9 | 15/ | vazquezBranch |  |
-| Crear listado de clientes registrados para dueños o supervisores los administren | Joel Monzon | 14/9 | 16/9 | monzonBranch |  |
-| Otorgarles la capacidad de rechazar o aceptar clientes registrados desde el listado a dueños o supervisores | Emiliano Garcia | 20/9 | 21/9 | garciaBranch |  |
-| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch | correcion de ingreso rapido para anonimo con datos innecesarios|
-| Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Tadeo Vazquez | 21/9 | 22/9 | vazquezBranch | problemas de doble asignacion de mesa, implementacion de supabase realtime para evitar conflictos |
-| Hacer testing de ui/ux | Equipo entero | 23/9 | 25/9 | main |  |
+| Diseño del home de cada rol | Vazquez Tadeo | 12/9 | 15/9 | vazquezBranch | Inconsistencia en la paleta de colores entre roles y problemas de renderizado responsivo en pantallas pequeñas. |
+| Crear listado de clientes registrados para dueños o supervisores los administren | Joel Monzon | 14/9 | 16/9 | monzonBranch | Lentitud en la carga del listado por falta de paginación en la consulta a la base de datos. |
+| Otorgarles la capacidad de rechazar o aceptar clientes registrados desde el listado a dueños o supervisores | Emiliano Garcia | 20/9 | 21/9 | garciaBranch | El estado del cliente no se actualizaba automáticamente en la interfaz sin recargar la página. |
+| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch | Corrección de ingreso rápido para anónimo con datos innecesarios. |
+| Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Tadeo Vazquez | 21/9 | 22/9 | vazquezBranch | Problemas de doble asignación de mesa, implementación de Supabase Realtime para evitar conflictos. |
+| Hacer testing de ui/ux | Equipo entero | 23/9 | 25/9 | main | Se detectaron contrastes con bajo nivel de accesibilidad y desfases menores en los tiempos de feedback visual (spinners). |
 
 
 
