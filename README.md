@@ -39,8 +39,7 @@ assets/          Íconos e imágenes del proyecto.
 | Diseño del home de cada rol | Vazquez Tadeo | 12/9 | 15/ | vazquezBranch |  |
 | Crear listado de clientes registrados para dueños o supervisores los administren | Joel Monzon | 14/9 | 16/9 | monzonBranch |  |
 | Otorgarles la capacidad de rechazar o aceptar clientes registrados desde el listado a dueños o supervisores | Emiliano Garcia | 20/9 | 21/9 | garciaBranch |  |
-| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch | correcion de ingreso rapido para anonimo con datos innecesarios<img width="610" height="1356" alt="7fe24322-c6b5-4cdc-8b86-6357f308874e" src="https://github.com/user-attachments/assets/b96a5223-e9ff-4813-932f-4721823ef9d4" />
- |
+| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch | correcion de ingreso rapido para anonimo con datos innecesarios|
 | Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Tadeo Vazquez | 21/9 | 22/9 | vazquezBranch | problemas de doble asignacion de mesa, implementacion de supabase realtime para evitar conflictos |
 | Hacer testing de ui/ux | Equipo entero | 23/9 | 25/9 | main |  |
 
