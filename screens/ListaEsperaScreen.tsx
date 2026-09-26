@@ -442,11 +442,11 @@ export default function ListaEsperaScreen() {
                 No podés vincularte con otra mesa.
               </Text>
               <Pressable
-                style={styles.scanButton}
+                style={[styles.scanButton, styles.scanButtonVertical]}
                 onPress={() => void abrirEscanerMesa()}
               >
-                <Ionicons name="qr-code-outline" size={22} color="#FFF7ED" />
-                <Text style={styles.buttonText}>Escanear QR de mesa</Text>
+                <Ionicons name="qr-code-outline" size={72} color="#FFF7ED" />
+                <Text style={styles.buttonText}>Escanear QR de mi mesa</Text>
               </Pressable>
             </View>
           )}
@@ -602,6 +602,7 @@ const styles = StyleSheet.create({
     marginTop: 25,
     padding: 15,
   },
+  scanButtonVertical: { flexDirection: "column" },
   statusCard: {
     alignItems: "center",
     backgroundColor: "rgba(18,5,3,0.55)",
