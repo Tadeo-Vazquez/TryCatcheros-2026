@@ -275,7 +275,6 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
               <Ionicons name="send" size={18} color="#FFF" />
             </TouchableOpacity>
           </View>
-          </View>
         </KeyboardAvoidingView>
       </View>
     </Modal>
