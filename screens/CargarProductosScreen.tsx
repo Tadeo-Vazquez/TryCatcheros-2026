@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, Modal, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -95,7 +95,7 @@ export default function CargaProductosScreen() {
 
     setErrors({ nombre: errNombre, descripcion: errDesc, fotos: errFotos });
     if (errNombre || errDesc || errFotos) {
-      mostrarMensaje('Error al Registrar cliente', 'Verifique nombre, descripción y las 3 fotos obligatorias.', 'error');
+      mostrarMensaje('Error al cargar producto', 'Verifique nombre, descripción y las 3 fotos obligatorias.', 'error');
       return;
     }
     setPaso(2);

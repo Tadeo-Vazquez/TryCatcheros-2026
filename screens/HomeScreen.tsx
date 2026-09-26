@@ -179,7 +179,7 @@ export default function HomeScreen() {
         <View style={styles.topBar}>
           <View>
             <Text style={styles.eyebrow}>TRY CATCHEROS</Text>
-            <Text style={styles.greeting}>Hola, {usuario?.nombre || 'usuario'} 👋</Text>
+            <Text style={styles.greeting}>Hola, {usuario?.nombre || 'usuario'}</Text>
           </View>
           <Pressable
             onPress={handleLogoutRequest}
