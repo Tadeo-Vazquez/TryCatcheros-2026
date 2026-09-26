@@ -20,7 +20,7 @@ import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
-import { enviarMailRegistroAprobado } from '../services/email';
+import { enviarMailRegistroFinalizado } from '../services/email';
 import { notificarUsuario } from '../src/services/notifications';
 
 type Cliente = {
@@ -108,10 +108,21 @@ export default function GestionClientesScreen() {
             }).catch((notificationError: unknown) => {
               console.warn('No se pudo enviar la notificación de aprobación:', notificationError);
             });
-            void enviarMailRegistroAprobado(cliente.email, `${cliente.nombre} ${cliente.apellido}`).catch((mailError: unknown) => {
-              console.error('No se pudo enviar el mail de aprobación:', mailError);
-            });
           }
+          console.log('[Email] Enviando decisión de registro:', {
+            estado,
+            destinatario: cliente.email,
+            clienteId: cliente.id,
+          });
+          void enviarMailRegistroFinalizado(
+            cliente.email,
+            `${cliente.nombre} ${cliente.apellido}`,
+            estado,
+          ).then(() => {
+            console.log(`[Email] Mail de registro ${estado} enviado correctamente.`);
+          }).catch((mailError: unknown) => {
+            console.error(`No se pudo enviar el mail de registro ${estado}:`, mailError);
+          });
           setClientes((actuales) =>
             actuales.map((actual) =>
               actual.id === cliente.id ? { ...actual, estado_aprobacion: estado } : actual,
