@@ -39,8 +39,9 @@ assets/          Íconos e imágenes del proyecto.
 | Diseño del home de cada rol | Vazquez Tadeo | 12/9 | 15/ | vazquezBranch |  |
 | Crear listado de clientes registrados para dueños o supervisores los administren | Joel Monzon | 14/9 | 16/9 | monzonBranch |  |
 | Otorgarles la capacidad de rechazar o aceptar clientes registrados desde el listado a dueños o supervisores | Emiliano Garcia | 20/9 | 21/9 | garciaBranch |  |
-| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch |  |
-| Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Tadeo Vazquez | 21/9 | 22/9 | vazquezBranch |  |
+| Agregar posibilidad de acceder a la app como cliente anonimo | Segio Moyano | 20/9 | 22/9 | moyanoBranch | correcion de ingreso rapido para anonimo con datos innecesarios<img width="610" height="1356" alt="7fe24322-c6b5-4cdc-8b86-6357f308874e" src="https://github.com/user-attachments/assets/b96a5223-e9ff-4813-932f-4721823ef9d4" />
+ |
+| Agregar posibilidad para el metre de asignar mesa a un cliente registrado | Tadeo Vazquez | 21/9 | 22/9 | vazquezBranch | problemas de doble asignacion de mesa, implementacion de supabase realtime para evitar conflictos |
 | Hacer testing de ui/ux | Equipo entero | 23/9 | 25/9 | main |  |
 
 
@@ -60,41 +61,40 @@ assets/          Íconos e imágenes del proyecto.
 <img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/2cf7f039-b0ea-47cd-99d9-886b199d969e" />
 
 ### 3. Formulario de ingreso con botones de acceso rápido
-<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/1ff231fb-99ad-4cdb-8151-90bb3b4eb000" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/517fb6d1-75b1-4c6d-b6e8-235a241437b7" />
 
 ### 3. Formulario de registro
-<img width="200" height="556" alt="image" src="https://github.com/user-attachments/assets/a51d0005-6e5e-4386-a9ad-1ba8f127b0dd" />
-<img width="200" height="556" alt="image" src="https://github.com/user-attachments/assets/d94f636d-7fdb-4556-acba-2fff7522e8dd" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/24dd65c2-91af-40d7-be9d-ad696acf9f52" />
 
-### 4. Gestion de mesas
-<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/3dc126ff-198e-43d5-a2f7-8823b6bedd93" />
+### 5. 
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/ec08861e-4baf-4d88-88a7-86028ab7714d" />
 
-### 5. Alta de empleados
-<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/2410464c-6261-423b-ab48-9c83e9dbe07a" />
+### 6.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/92199676-6190-4359-86b0-f1553850d053" />
 
-### 6. Carga de bebidas
-<img width="210" height="456" alt="image" src="https://github.com/user-attachments/assets/fbd66a92-f9c7-4231-bdbd-ece40d4442cb" />
-<img width="210" height="456" alt="image" src="https://github.com/user-attachments/assets/122053f9-7c31-4588-a7e0-0fc86d197f82" />
-
-### 7. Carga de comidas
-<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/bc89c547-3f35-4b56-b75f-57c742f4fb20" />
-<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/4fa0ff2b-7b3b-42e2-9f20-2582a771e01c" />
+### 7.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/102b5dc7-7522-4803-8431-40941874a1c9" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/f5a3d774-7e3b-4790-a9f7-01633b1e050b" />
 
 ### 8.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/12e5568d-e33b-4d49-af24-42bd1f16d89b" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/84f4dfba-6db5-47c5-a8f1-f07dba3caca8" />
 
 ### 9.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/70a798d2-dbea-47e1-94ef-06c6b08d327c" />
 
 ### 10.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/3221fbd7-fb4c-4e54-a0e0-9b3f74cfb478" />
 
 ### 11.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/ad9e5e0a-6437-4ba8-b055-1ff096f0a277" />
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/15a4ab4a-5d17-496f-8e98-fd1dc9d345fe" />
 
 ### 12.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/4e9fb2e9-9eaa-473b-8709-d7c757891dd5" />
 
 ### 13.
-
-### 14.
-
-### 15.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/5148d873-f9c4-44e1-a064-400ce1c9e7d9" />
 
 
 
