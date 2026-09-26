@@ -65,6 +65,9 @@ assets/          Íconos e imágenes del proyecto.
 ### 3. Formulario de registro
 <img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/24dd65c2-91af-40d7-be9d-ad696acf9f52" />
 
+### 4.
+<img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/0a0cd596-fe81-4957-9166-9db2f865b9e1" />
+
 ### 5. 
 <img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/ec08861e-4baf-4d88-88a7-86028ab7714d" />
 
@@ -95,6 +98,12 @@ assets/          Íconos e imágenes del proyecto.
 ### 13.
 <img width="310" height="656" alt="image" src="https://github.com/user-attachments/assets/5148d873-f9c4-44e1-a064-400ce1c9e7d9" />
 
+# QRs 
+## Acceso lista de espera
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://github.com/user-attachments/assets/0112ab21-5243-454a-9a1d-313e6571fb8e" />
+
+## QRs Mesas
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://supabase.com/dashboard/project/odwpvvpdmqmqoghyyhyo/storage/files/buckets/qrMesas?path=mesas&preview=qr_mesa_1_1790128537790.svg" />
 
 
 
