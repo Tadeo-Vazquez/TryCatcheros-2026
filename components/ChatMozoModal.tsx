@@ -11,10 +11,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/context/AuthContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 interface MensajeChat {
@@ -37,13 +39,29 @@ interface ChatMozoModalProps {
 }
 
 export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalProps) => {
+  const insets = useSafeAreaInsets();
   const { usuario } = useAuth();
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
   const [nuevoMensaje, setNuevoMensaje] = useState('');
   const [cargando, setCargando] = useState(true);
   const flatListRef = useRef<FlatList>(null);
-
   const numMesa = Number(numeroMesa);
+
+  // Auto-scroll al último mensaje al abrir el teclado
+  useEffect(() => {
+    const keyboardListener = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => {
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
+    );
+
+    return () => {
+      keyboardListener.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
@@ -177,8 +195,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={styles.keyboardAvoidingView}
         >
-          <View style={styles.container}>
-          {/* Cabecera para plegar el chat */}
+          {/* Cabecera */}
           <View style={styles.header}>
             <View style={styles.headerTitleBox}>
               <Ionicons name="chatbubbles-outline" size={22} color="#F4A261" />
@@ -189,7 +206,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
             </TouchableOpacity>
           </View>
 
-          {/* Historial de mensajes */}
+          {/* Lista de mensajes */}
           {cargando ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color="#D95D39" />
@@ -208,6 +225,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
               data={mensajes}
               keyExtractor={(item) => item.id}
               contentContainerStyle={styles.listContent}
+              keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
               renderItem={({ item }) => {
                 const esPropio = item.emisor_id === usuario?.id;
@@ -233,8 +251,13 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
             />
           )}
 
-          {/* Barra inferior para escribir */}
-          <View style={styles.inputBar}>
+          {/* Barra de entrada de texto respetando el área segura inferior del teléfono */}
+          <View
+            style={[
+              styles.inputBar,
+              { paddingBottom: Math.max(insets.bottom, 12) },
+            ]}
+          >
             <TextInput
               style={styles.textInput}
               placeholder="Escribe tu consulta aquí..."
@@ -257,6 +280,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
       </View>
     </Modal>
   );
+
 };
 
 const styles = StyleSheet.create({
@@ -270,13 +294,28 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   container: {
-    height: '75%',
+    height: '80%',
     backgroundColor: '#1A0804',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderWidth: 1,
     borderColor: '#D95D39',
     overflow: 'hidden',
+  },
+  listContent: {
+    padding: 16,
+    gap: 12,
+    flexGrow: 1,
+  },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    backgroundColor: '#120503',
+    borderTopWidth: 1,
+    borderTopColor: '#3A160F',
+    gap: 10,
   },
   header: {
     flexDirection: 'row',
@@ -312,10 +351,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     marginTop: 10,
-  },
-  listContent: {
-    padding: 16,
-    gap: 12,
   },
   bubble: {
     maxWidth: '80%',
@@ -355,15 +390,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 4,
     alignSelf: 'flex-end',
-  },
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
-    backgroundColor: '#120503',
-    borderTopWidth: 1,
-    borderTopColor: '#3A160F',
-    gap: 10,
   },
   textInput: {
     flex: 1,
