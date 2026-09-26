@@ -103,7 +103,16 @@ assets/          Íconos e imágenes del proyecto.
 <img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://github.com/user-attachments/assets/0112ab21-5243-454a-9a1d-313e6571fb8e" />
 
 ## QRs Mesas
+### 1
 <img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_1_1790128537790.svg" />
+### 2
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_2_1790227406221.svg" />
+### 3
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_3_1790293281562.svg" />
+### 4
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_4_1790296720477.svg" />
+### 5
+<img width="692" height="692" alt="qr_entrarListaEspera (1)" src="https://odwpvvpdmqmqoghyyhyo.supabase.co/storage/v1/object/public/qrMesas/mesas/qr_mesa_5_1790352327103.svg" />
 
 
 
