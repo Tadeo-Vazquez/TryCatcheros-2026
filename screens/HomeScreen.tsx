@@ -2,9 +2,9 @@ import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View, ScrollView } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/context/AuthContext';
 import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
@@ -12,15 +12,6 @@ import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
-type Accion = {
-  titulo: string;
-  descripcion: string;
-  icono: IconName;
-  color: string;
-  onPress?: () => void;
-  disponible: boolean;
-};
 
 const nombresRol: Record<string, string> = {
   dueño: 'Dueño',
@@ -37,179 +28,67 @@ const nombresRol: Record<string, string> = {
 };
 
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const { usuario, cerrarSesion } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+
   const perfil = usuario?.perfil?.trim().toLowerCase() || '';
   const nombreRol = nombresRol[perfil] || usuario?.perfil || 'Usuario';
-  const esAdministrador = perfil === 'dueño' || perfil === 'supervisor' || perfil === 'dueno';
+  const esAdministrador = perfil === 'dueño' || perfil === 'dueno' || perfil === 'supervisor';
   const esMetre = perfil === 'metre';
-  const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
-  const esCantinero = perfil === 'cantinero';
-  const esCocinero = perfil === 'cocinero';
   const esMozo = perfil === 'mozo';
+  const esCocinero = perfil === 'cocinero';
+  const esCantinero = perfil === 'cantinero';
+  const esCliente = perfil.includes('cliente') || perfil === 'anonimo';
+
   const clienteId = esCliente ? usuario?.id : undefined;
-  const [tieneMesaAsignada, setTieneMesaAsignada] = useState(false);
+  const [estadoMesaCliente, setEstadoMesaCliente] = useState<{
+    estado: 'sin_mesa' | 'pendiente' | 'asignado';
+    numeroMesa?: string;
+  }>({ estado: 'sin_mesa' });
+
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
 
-  const cargarEstadoMesa = useCallback(async () => {
+  const cargarEstadoCliente = useCallback(async () => {
     if (!clienteId) return;
-
-    const { data, error } = await supabase
+    const { data } = await supabase
       .from('lista_espera')
-      .select('id')
+      .select('estado, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
       .eq('cliente_id', clienteId)
-      .eq('estado', 'asignado')
+      .in('estado', ['pendiente', 'asignado'])
       .maybeSingle();
 
-    if (error) {
-      console.error('Error consultando la mesa asignada:', error);
-      setTieneMesaAsignada(false);
+    if (!data) {
+      setEstadoMesaCliente({ estado: 'sin_mesa' });
       return;
     }
 
-    setTieneMesaAsignada(Boolean(data));
+    const mesaObj = Array.isArray(data.mesa) ? data.mesa[0] : data.mesa;
+    setEstadoMesaCliente({
+      estado: data.estado as any,
+      numeroMesa: mesaObj?.numero ? String(mesaObj.numero) : undefined,
+    });
   }, [clienteId]);
 
   useFocusEffect(
     useCallback(() => {
       if (!clienteId) return;
-
-      void cargarEstadoMesa();
+      void cargarEstadoCliente();
       const canal = supabase
-        .channel(`home_lista_espera_${clienteId}`)
+        .channel(`home_estado_${clienteId}`)
         .on(
           'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'lista_espera',
-            filter: `cliente_id=eq.${clienteId}`,
-          },
-          () => void cargarEstadoMesa(),
+          { event: '*', schema: 'public', table: 'lista_espera', filter: `cliente_id=eq.${clienteId}` },
+          () => void cargarEstadoCliente()
         )
         .subscribe();
-
       return () => {
         void supabase.removeChannel(canal);
       };
-    }, [cargarEstadoMesa, clienteId]),
+    }, [cargarEstadoCliente, clienteId])
   );
 
-  const acciones: Accion[] = esAdministrador
-    ? [
-        {
-          titulo: 'Gestionar mesas',
-          descripcion: 'Disponibilidad y configuración del salón',
-          icono: 'grid-outline',
-          color: '#F4A261',
-          onPress: () => navigation.navigate('GestionMesas'),
-          disponible: true,
-        },
-        {
-          titulo: 'Clientes pendientes',
-          descripcion: 'Revisá solicitudes de nuevos clientes',
-          icono: 'people-outline',
-          color: '#E9C46A',
-          onPress: () => navigation.navigate('GestionClientes'),
-          disponible: true,
-        },
-        {
-          titulo: 'Agregar empleado',
-          descripcion: 'Registrá integrantes del equipo',
-          icono: 'person-add-outline',
-          color: '#E76F51',
-          onPress: () => navigation.navigate('AltaEmpleados'),
-          disponible: true,
-        },
-      ]
-    : esMetre
-      ? [
-          {
-            titulo: 'Lista de espera',
-            descripcion: 'Eliminá clientes o asignales una mesa disponible',
-            icono: 'people-outline',
-            color: '#F4A261',
-            onPress: () => navigation.navigate('ListaEspera'),
-            disponible: true,
-          },
-          {
-            titulo: 'Registrar cliente', 
-            descripcion: 'Alta de un nuevo cliente registrado en el local',
-            icono: 'person-add-outline',
-            color: '#E76F51',
-            onPress: () => navigation.navigate('RegistroClienteMetre'),
-            disponible: true,
-          },
-        ]
-      : esCliente
-        ? [
-            {
-              titulo: 'Solicitar mesa',
-              descripcion: 'Escaneá el QR de entrada para sumarte a la espera',
-              icono: 'qr-code-outline',
-              color: '#F4A261',
-              onPress: () => navigation.navigate('ListaEspera'),
-              disponible: true,
-            },
-            {
-              titulo: 'Escanear QR de mesa',
-              descripcion: tieneMesaAsignada
-                ? 'Escaneá el código QR de tu mesa asignada'
-                : 'Esperá a que te asignen una mesa',
-              icono: 'qr-code-outline',
-              color: '#F4A261',
-              onPress: () =>
-                navigation.navigate('ListaEspera', { iniciarEscaneoMesa: true }),
-              disponible: tieneMesaAsignada,
-            },
-          ]
-        : esCocinero || esCantinero
-      ? [
-          {
-            titulo: esCantinero ? 'Agregar bebida' : 'Agregar comida',
-            descripcion: 'Cargá productos para la carta',
-            icono: esCantinero ? 'wine-outline' : 'restaurant-outline',
-            color: '#F4A261',
-            onPress: () => navigation.navigate('CargarProductos'),
-            disponible: true,
-          },
-          {
-            titulo: 'Mi sector',
-            descripcion: 'Próximamente podrás consultar tus tareas',
-            icono: 'clipboard-outline',
-            color: '#E9C46A',
-            disponible: false,
-          },
-        ]
-          : esMozo
-        ? [
-            {
-              titulo: 'Consultas de clientes',
-              descripcion: 'Responder mensajes y llamados de mesas',
-              icono: 'chatbubbles-outline',
-              color: '#F4A261',
-              onPress: () => navigation.navigate('ConsultasMozo'),
-              disponible: true,
-            },
-          ] 
-      : [
-          {
-            titulo: 'Mis reservas',
-            descripcion: 'Consultá tus próximas visitas',
-            icono: 'calendar-outline',
-            color: '#F4A261',
-            disponible: false,
-          },
-          {
-            titulo: 'Carta del restaurante',
-            descripcion: 'Explorá comidas y bebidas disponibles',
-            icono: 'book-outline',
-            color: '#E9C46A',
-            disponible: false,
-          },
-        ];
-
-  const handleLogoutRequest = () => {
+  const handleLogout = () => {
     modalService.show({
       title: 'Cerrar sesión',
       message: '¿Deseas salir de tu cuenta?',
@@ -217,7 +96,7 @@ export default function HomeScreen() {
       cancelText: 'Cancelar',
       onConfirm: async () => {
         await withLoading('CERRANDO SESIÓN', async () => {
-          await new Promise((resolve) => setTimeout(resolve, 700));
+          await new Promise((r) => setTimeout(r, 600));
           cerrarSesion();
         });
       },
@@ -231,26 +110,9 @@ export default function HomeScreen() {
       end={{ x: 0.5, y: 1 }}
       style={styles.container}
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topBar}>
-          <View>
-            <Text style={styles.eyebrow}>TRY CATCHEROS</Text>
-            <Text style={styles.greeting}>Hola, {usuario?.nombre || 'usuario'}</Text>
-          </View>
-          <Pressable
-            onPress={handleLogoutRequest}
-            style={styles.logoutIcon}
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar sesión"
-          >
-            <Ionicons name="log-out-outline" size={22} color="#FFF7ED" />
-          </Pressable>
-        </View>
-
-        <View style={styles.profileCard}>
+      {/* 1. Header con la identidad original de TryCatcheros */}
+      <View style={[styles.topBar, { paddingTop: Math.max(insets.top + 8, 48) }]}>
+        <View style={styles.profileInfoRow}>
           {usuario?.foto_url ? (
             <Image source={{ uri: usuario.foto_url }} style={styles.avatarImage} />
           ) : (
@@ -258,104 +120,437 @@ export default function HomeScreen() {
               <Text style={styles.avatarText}>{iniciales}</Text>
             </View>
           )}
-          <View style={styles.profileInfo}>
-            <Text style={styles.profileName}>{usuario?.nombre} {usuario?.apellido}</Text>
+          <View style={styles.userTextCol}>
+            <Text style={styles.eyebrow}>TRY CATCHEROS</Text>
+            <Text style={styles.greeting}>Hola, {usuario?.nombre || 'usuario'}</Text>
             <View style={styles.rolePill}>
-              <Ionicons name={esAdministrador ? 'shield-checkmark' : 'person-circle-outline'} size={15} color="#F4A261" />
+              <Ionicons
+                name={esAdministrador ? 'shield-checkmark' : 'person-circle-outline'}
+                size={14}
+                color="#F4A261"
+              />
               <Text style={styles.roleText}>{nombreRol}</Text>
             </View>
           </View>
-          <Ionicons name="chevron-forward" size={20} color="#B38A76" />
         </View>
 
-        <View style={styles.sectionHeading}>
-          <View>
-            <Text style={styles.sectionTitle}>{esAdministrador ? 'Panel de control' : 'Accesos rápidos'}</Text>
-            <Text style={styles.sectionSubtitle}>
-              {esAdministrador ? 'Todo lo importante, en un solo lugar' : 'Seleccioná una opción para comenzar'}
-            </Text>
-          </View>
-          <View style={styles.statusDot} />
-        </View>
+        <Pressable
+          onPress={handleLogout}
+          style={styles.logoutIcon}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar sesión"
+        >
+          <Ionicons name="log-out-outline" size={22} color="#FFF7ED" />
+        </Pressable>
+      </View>
 
-        <View style={styles.actionsGrid}>
-          {acciones.map((accion) => (
-            <Pressable
-              key={accion.titulo}
-              onPress={accion.onPress}
-              disabled={!accion.disponible}
-              style={({ pressed }) => [
-                styles.actionCard,
-                !accion.disponible && styles.actionDisabled,
-                pressed && styles.actionPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={accion.titulo}
-            >
-              <View style={[styles.actionIcon, { backgroundColor: `${accion.color}22` }]}>
-                <Ionicons name={accion.icono} size={25} color={accion.color} />
-              </View>
-              <View style={styles.actionCopy}>
-                <Text style={styles.actionTitle}>{accion.titulo}</Text>
-                <Text style={styles.actionDescription}>{accion.descripcion}</Text>
-              </View>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* 2. Actividad Principal Destacada por Rol */}
+        {esCliente && (
+          <View style={styles.heroCard}>
+            <View style={styles.heroIconCircle}>
               <Ionicons
-                name={accion.disponible ? 'arrow-forward-circle-outline' : 'lock-closed-outline'}
-                size={22}
-                color={accion.disponible ? '#F4A261' : '#B38A76'}
+                name={
+                  estadoMesaCliente.estado === 'asignado'
+                    ? 'restaurant'
+                    : estadoMesaCliente.estado === 'pendiente'
+                    ? 'time-outline'
+                    : 'qr-code-outline'
+                }
+                size={36}
+                color="#FFF7ED"
               />
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.infoCard}>
-          <Ionicons name="sparkles-outline" size={22} color="#F4A261" />
-          <View style={styles.infoCopy}>
-            <Text style={styles.infoTitle}>Experiencia Try Catcheros</Text>
-            <Text style={styles.infoText}>
-              {esAdministrador
-                ? 'Gestioná tu restaurante de manera simple y ordenada.'
-                : 'Estamos preparando nuevas herramientas para vos.'}
+            </View>
+            <Text style={styles.heroTitle}>
+              {estadoMesaCliente.estado === 'asignado'
+                ? `Mesa #${estadoMesaCliente.numeroMesa} asignada`
+                : estadoMesaCliente.estado === 'pendiente'
+                ? 'Estás en lista de espera'
+                : 'Solicitar una mesa'}
+            </Text>
+            <Text style={styles.heroSubtitle}>
+              {estadoMesaCliente.estado === 'asignado'
+                ? 'Escaneá el código QR de tu mesa asignada para ver la carta y comunicarte con el mozo.'
+                : estadoMesaCliente.estado === 'pendiente'
+                ? 'El metre te asignará una mesa libre. Podés seguir el estado desde aquí.'
+                : 'Escaneá el código QR de entrada al local para anotarte en la lista de espera.'}
             </Text>
           </View>
-        </View>
+        )}
 
-        <Text style={styles.version}>Sesión activa · TFI 2026</Text>
+        {esMetre && (
+          <View style={styles.heroCard}>
+            <View style={styles.heroIconCircle}>
+              <Ionicons name="people-outline" size={36} color="#FFF7ED" />
+            </View>
+            <Text style={styles.heroTitle}>Lista de Espera</Text>
+            <Text style={styles.heroSubtitle}>
+              Administrá los clientes en espera y asignales las mesas disponibles en el salón.
+            </Text>
+            <Pressable
+              style={styles.heroActionBtn}
+              onPress={() => navigation.navigate('ListaEspera')}
+            >
+              <Text style={styles.heroActionText}>Gestionar Fila de Espera</Text>
+              <Ionicons name="arrow-forward-circle-outline" size={22} color="#FFF7ED" />
+            </Pressable>
+          </View>
+        )}
+
+        {esMozo && (
+          <View style={styles.heroCard}>
+            <View style={styles.heroIconCircle}>
+              <Ionicons name="chatbubbles-outline" size={36} color="#FFF7ED" />
+            </View>
+            <Text style={styles.heroTitle}>Consultas de Clientes</Text>
+            <Text style={styles.heroSubtitle}>
+              Respondé mensajes, pedidos y llamados de las mesas en tiempo real.
+            </Text>
+            <Pressable
+              style={styles.heroActionBtn}
+              onPress={() => navigation.navigate('ConsultasMozo')}
+            >
+              <Text style={styles.heroActionText}>Atender Mesas</Text>
+              <Ionicons name="arrow-forward-circle-outline" size={22} color="#FFF7ED" />
+            </Pressable>
+          </View>
+        )}
+
+        {(esCocinero || esCantinero) && (
+          <View style={styles.heroCard}>
+            <View style={styles.heroIconCircle}>
+              <Ionicons
+                name={esCantinero ? 'wine-outline' : 'restaurant-outline'}
+                size={36}
+                color="#FFF7ED"
+              />
+            </View>
+            <Text style={styles.heroTitle}>
+              {esCantinero ? 'Carta de Bebidas' : 'Carta de Comidas'}
+            </Text>
+            <Text style={styles.heroSubtitle}>
+              {esCantinero
+                ? 'Cargá bebidas, cócteles y fotos para la carta de los clientes.'
+                : 'Cargá nuevos platos, tiempos de elaboración e ingredientes.'}
+            </Text>
+            <Pressable
+              style={styles.heroActionBtn}
+              onPress={() => navigation.navigate('CargarProductos')}
+            >
+              <Text style={styles.heroActionText}>
+                {esCantinero ? 'Agregar Bebida' : 'Agregar Comida'}
+              </Text>
+              <Ionicons name="add-circle-outline" size={22} color="#FFF7ED" />
+            </Pressable>
+          </View>
+        )}
+
+        {esAdministrador && (
+          <View style={styles.heroCard}>
+            <View style={styles.heroIconCircle}>
+              <Ionicons name="grid-outline" size={36} color="#FFF7ED" />
+            </View>
+            <Text style={styles.heroTitle}>Gestión de Mesas</Text>
+            <Text style={styles.heroSubtitle}>
+              Configurá las mesas del salón, creá nuevas y controlá sus códigos QR.
+            </Text>
+            <Pressable
+              style={styles.heroActionBtn}
+              onPress={() => navigation.navigate('GestionMesas')}
+            >
+              <Text style={styles.heroActionText}>Panel de Mesas</Text>
+              <Ionicons name="arrow-forward-circle-outline" size={22} color="#FFF7ED" />
+            </Pressable>
+          </View>
+        )}
       </ScrollView>
+
+      {/* 3. Barra Inferior Estilo Mercado Pago (con QR central integrado) */}
+      <View style={styles.bottomBar}>
+        {/* Acceso izquierdo */}
+        <Pressable style={styles.tabBtn}>
+          <Ionicons name="home" size={18} color="#F4A261" />
+          <Text style={[styles.tabLabel, styles.tabLabelActive]}>Inicio</Text>
+        </Pressable>
+
+        {/* Botón QR Centrado Absoluto sobre la barra */}
+        {esCliente && (
+          <View style={styles.qrCenterWrapper} pointerEvents="box-none">
+            <Pressable
+              style={({ pressed }) => [styles.qrCircleBtn, pressed && styles.qrCirclePressed]}
+              onPress={() =>
+                navigation.navigate('ListaEspera', {
+                  iniciarEscaneoMesa: estadoMesaCliente.estado === 'asignado',
+                })
+              }
+            >
+              <Ionicons name="qr-code-outline" size={24} color="#FFF7ED" />
+            </Pressable>
+            <Text style={styles.tabLabelQR}>
+              {estadoMesaCliente.estado === 'asignado' ? 'QR Mesa' : 'QR Entrada'}
+            </Text>
+          </View>
+        )}
+
+        {/* Acceso derecho según rol */}
+        {esCliente && estadoMesaCliente.estado === 'asignado' ? (
+          <Pressable
+            style={styles.tabBtn}
+            onPress={() =>
+              navigation.navigate('Menu', { numeroMesa: estadoMesaCliente.numeroMesa })
+            }
+          >
+            <Ionicons name="book-outline" size={18} color="#FFF7ED" />
+            <Text style={styles.tabLabel}>Carta</Text>
+          </Pressable>
+        ) : esAdministrador ? (
+          <Pressable
+            style={styles.tabBtn}
+            onPress={() => navigation.navigate('GestionClientes')}
+          >
+            <Ionicons name="people-outline" size={18} color="#FFF7ED" />
+            <Text style={styles.tabLabel}>Clientes</Text>
+          </Pressable>
+        ) : esMetre ? (
+          <Pressable
+            style={styles.tabBtn}
+            onPress={() => navigation.navigate('RegistroClienteMetre')}
+          >
+            <Ionicons name="person-add-outline" size={18} color="#FFF7ED" />
+            <Text style={styles.tabLabel}>Nuevo</Text>
+          </Pressable>
+        ) : (
+          <View style={styles.tabBtnPlaceholder} />
+        )}
+      </View>
     </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 22, paddingBottom: 32, paddingTop: 56 },
-  topBar: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 22 },
-  eyebrow: { color: '#F4A261', fontSize: 11, fontWeight: '800', letterSpacing: 2 },
-  greeting: { color: '#FFF7ED', fontSize: 25, fontWeight: '800', marginTop: 5 },
-  logoutIcon: { alignItems: 'center', backgroundColor: 'rgba(18,5,3,0.3)', borderColor: 'rgba(255,255,255,0.16)', borderRadius: 14, borderWidth: 1, height: 44, justifyContent: 'center', width: 44 },
-  profileCard: { alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.16)', borderRadius: 20, borderWidth: 1, flexDirection: 'row', padding: 16 },
-  avatar: { alignItems: 'center', backgroundColor: '#D95D39', borderColor: 'rgba(255,255,255,0.24)', borderRadius: 31, borderWidth: 2, height: 62, justifyContent: 'center', width: 62 },
-  avatarImage: { borderRadius: 31, height: 62, width: 62 },
-  avatarText: { color: '#FFF7ED', fontSize: 22, fontWeight: '800' },
-  profileInfo: { flex: 1, marginLeft: 13 },
-  profileName: { color: '#FFF7ED', fontSize: 17, fontWeight: '800' },
-  rolePill: { alignItems: 'center', flexDirection: 'row', gap: 5, marginTop: 7 },
-  roleText: { color: '#F4A261', fontSize: 13, fontWeight: '700' },
-  sectionHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', marginBottom: 13, marginTop: 30 },
-  sectionTitle: { color: '#FFF7ED', fontSize: 21, fontWeight: '800' },
-  sectionSubtitle: { color: '#D9F4E7', fontSize: 13, marginTop: 3 },
-  statusDot: { backgroundColor: '#9BE7A5', borderRadius: 5, height: 10, width: 10 },
-  actionsGrid: { gap: 12 },
-  actionCard: { alignItems: 'center', backgroundColor: 'rgba(18,5,3,0.3)', borderColor: 'rgba(255,255,255,0.14)', borderRadius: 17, borderWidth: 1, flexDirection: 'row', minHeight: 92, padding: 14 },
-  actionDisabled: { opacity: 0.62 },
-  actionPressed: { backgroundColor: 'rgba(255,255,255,0.16)', transform: [{ scale: 0.985 }] },
-  actionIcon: { alignItems: 'center', borderRadius: 14, height: 52, justifyContent: 'center', width: 52 },
-  actionCopy: { flex: 1, marginHorizontal: 13 },
-  actionTitle: { color: '#FFF7ED', fontSize: 16, fontWeight: '800' },
-  actionDescription: { color: '#D9F4E7', fontSize: 12, lineHeight: 17, marginTop: 4 },
-  infoCard: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.12)', borderColor: 'rgba(244,162,97,0.28)', borderRadius: 16, borderWidth: 1, flexDirection: 'row', marginTop: 24, padding: 15 },
-  infoCopy: { flex: 1, marginLeft: 12 },
-  infoTitle: { color: '#FFF7ED', fontSize: 14, fontWeight: '800' },
-  infoText: { color: '#D9F4E7', fontSize: 12, lineHeight: 17, marginTop: 3 },
-  version: { color: 'rgba(255,247,237,0.58)', fontSize: 11, marginTop: 27, textAlign: 'center' },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+  },
+  profileInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: '#D95D39',
+    borderColor: 'rgba(255,255,255,0.24)',
+    borderRadius: 24,
+    borderWidth: 2,
+    height: 48,
+    justifyContent: 'center',
+    width: 48,
+  },
+  avatarImage: {
+    borderRadius: 24,
+    height: 48,
+    width: 48,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.24)',
+  },
+  avatarText: {
+    color: '#FFF7ED',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  userTextCol: {
+    gap: 2,
+  },
+  eyebrow: {
+    color: '#F4A261',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  greeting: {
+    color: '#FFF7ED',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  rolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  roleText: {
+    color: '#F4A261',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  logoutIcon: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(18,5,3,0.3)',
+    borderColor: 'rgba(255,255,255,0.16)',
+    borderRadius: 14,
+    borderWidth: 1,
+    height: 42,
+    justifyContent: 'center',
+    width: 42,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 160,
+  },
+  heroCard: {
+    backgroundColor: 'rgba(18,5,3,0.45)',
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  heroIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#D95D39',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  heroTitle: {
+    color: '#FFF7ED',
+    fontSize: 22,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  heroSubtitle: {
+    color: '#D9F4E7',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  heroActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#D95D39',
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    borderRadius: 12,
+    gap: 10,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  heroActionText: {
+    color: '#FFF7ED',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  fabContainer: {
+    position: 'absolute',
+    left: 20,
+    right: 20,
+    alignItems: 'center',
+  },
+  fabButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#D95D39',
+    paddingVertical: 15,
+    paddingHorizontal: 24,
+    borderRadius: 28,
+    gap: 10,
+    width: '100%',
+    elevation: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  fabPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.98 }],
+  },
+  fabText: {
+    color: '#FFF7ED',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  bottomBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(18,5,3,0.92)',
+    borderTopWidth: 1,
+    borderTopColor: '#3A160F',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingTop: 10,
+  },
+  tabBtn: {
+    alignItems: 'center',
+    gap: 3,
+    minWidth: 64,
+  },
+  tabLabel: {
+    color: '#B38A76',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  tabLabelActive: {
+    color: '#F4A261',
+    fontWeight: '800',
+  },
+  qrCenterWrapper: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    top: -14, // Hace que sobresalga sutilmente de la barra como en MP
+  },
+  tabSide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 20,
+    flex: 1,
+    justifyContent: 'center',
+  },
+  tabBtnPlaceholder: {
+    minWidth: 50,
+  },
+  // Anclaje absoluto exacto en el eje horizontal central
+  qrCenterAnchor: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qrCircleBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#D95D39',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 5,
+    borderWidth: 2,
+    borderColor: '#F4A261',
+  },
+  qrCirclePressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.95 }],
+  },
+  tabLabelQR: {
+    color: '#F4A261',
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 2,
+  },
 });

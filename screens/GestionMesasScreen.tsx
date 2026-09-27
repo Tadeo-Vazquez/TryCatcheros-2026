@@ -230,23 +230,21 @@ export default function GestionMesasScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <View style={styles.logoIcon}>
-            <Ionicons name="grid-outline" size={25} color="#D95D39" />
-          </View>
+          <TouchableOpacity
+            onPress={() => (vista === 'menu' ? navigation.goBack() : setVista('menu'))}
+            style={styles.backButtonLeft}
+            accessibilityLabel="Volver"
+          >
+            <Ionicons name="arrow-back" size={26} color="#FFF7ED" />
+          </TouchableOpacity>
           <View style={styles.titleContainer}>
             <Text style={styles.title}>
               {vista === 'menu' ? 'Gestión de mesas' : vista === 'crear' ? 'Crear mesa' : 'Mesas registradas'}
             </Text>
-              <Text style={styles.subtitle}>
-                {vista === 'menu' ? 'Elegí una acción' : vista === 'crear' ? 'Alta y código QR' : 'Disponibilidad y códigos QR'}
-              </Text>
+            <Text style={styles.subtitle}>
+              {vista === 'menu' ? 'Elegí una acción' : vista === 'crear' ? 'Alta y código QR' : 'Disponibilidad y códigos QR'}
+            </Text>
           </View>
-            <TouchableOpacity
-              onPress={() => (vista === 'menu' ? navigation.goBack() : setVista('menu'))}
-              style={{ paddingRight: 10 }}
-            >
-            <Ionicons name="arrow-back" size={26} color="#FFF" />
-          </TouchableOpacity>
         </View>
 
           {vista === 'menu' ? (
@@ -412,6 +410,23 @@ const styles = StyleSheet.create({
     minHeight: 230,
     padding: 24,
   },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+    marginTop: 40,
+    gap: 14,
+  },
+  backButtonLeft: {
+    padding: 6,
+    backgroundColor: 'rgba(18,5,3,0.35)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  titleContainer: {
+    flex: 1,
+  },
   menuButtonSecondary: { backgroundColor: 'rgba(18,5,3,0.3)' },
   menuButtonIcon: { alignItems: 'center', borderRadius: 14, height: 76, justifyContent: 'center', width: 76 },
   menuButtonIconCreate: { backgroundColor: 'rgba(244,162,97,0.14)' },
@@ -419,9 +434,7 @@ const styles = StyleSheet.create({
   menuButtonText: { color: '#FFF7ED', fontSize: 22, fontWeight: '800', marginTop: 12 },
   menuButtonHint: { color: '#D9F4E7', fontSize: 13, marginTop: 8, textAlign: 'center' },
   menuButtonArrow: { marginTop: 14 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 20, marginTop: 40, justifyContent: 'space-between' },
   logoIcon: { backgroundColor: '#3A160F', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#D37340' },
-  titleContainer: { marginLeft: 15, flex: 1 },
   title: { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
   subtitle: { color: '#E0C9B8', fontSize: 13 },
   formCard: { backgroundColor: '#120503', borderRadius: 16, padding: 18, marginBottom: 25, borderWidth: 1, borderColor: '#3A160F' },
@@ -459,4 +472,5 @@ const styles = StyleSheet.create({
   qrModalTitle: { color: '#104F51', fontSize: 20, fontWeight: '700', marginBottom: 20 },
   qrCloseButton: { backgroundColor: '#D95D39', borderRadius: 8, minHeight: 46, width: '100%', justifyContent: 'center', alignItems: 'center', marginTop: 20 },
   qrCloseButtonText: { color: '#FFF7ED', fontSize: 15, fontWeight: '700' },
+  
 });

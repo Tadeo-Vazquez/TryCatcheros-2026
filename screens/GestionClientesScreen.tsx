@@ -252,7 +252,6 @@ export default function GestionClientesScreen() {
           />
         </>
       )}
-      <Button titulo="Volver al inicio" onPress={() => navigation.goBack()} style={styles.botonVolver} />
     </LinearGradient>
   );
 }
@@ -269,7 +268,7 @@ const styles = StyleSheet.create({
   filtroActivo: { backgroundColor: '#F4A261', borderColor: '#F4A261' },
   filtroTexto: { color: '#FFF7ED', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   filtroTextoActivo: { color: '#2E0C0A' },
-  lista: { paddingBottom: 16, gap: 12 },
+  lista: { paddingBottom: 24, gap: 12 },
   listaVacia: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   vacio: { color: '#D9F4E7', fontSize: 16, textAlign: 'center' },
   clienteCard: { backgroundColor: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.18)', borderRadius: 16, borderWidth: 1, flexDirection: 'row', padding: 12 },
