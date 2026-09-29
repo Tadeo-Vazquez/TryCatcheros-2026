@@ -7,7 +7,7 @@ import {
   Modal,
   Platform,
   Pressable,
-  RefreshControl,
+  // RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -41,6 +41,7 @@ type ItemPedido = {
   cantidad: number;
   precio_unitario: number | string;
   sector: string;
+  estado: string
   producto?: { nombre: string } | null;
 };
 
@@ -54,8 +55,10 @@ const etiquetaEstado: Record<string, string> = {
   rechazado: 'Necesita cambios',
   confirmado: 'Confirmado y enviado a los sectores',
   en_preparacion: 'En preparación',
-  listo: 'Listo para servir',
-  entregado: 'Entregado',
+  listo_para_entregar: 'Listo para entregar',
+  entregado: 'Entregado en mesa',
+  recibido:'Consumiendo'
+  // listo: 'Listo para servir',
 };
 
 export default function PedidosScreen() {
@@ -67,7 +70,7 @@ export default function PedidosScreen() {
   const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [actualizando, setActualizando] = useState(false);
+  // const [actualizando, setActualizando] = useState(false);
   const [pedidoEnProceso, setPedidoEnProceso] = useState<string | null>(null);
   const [pedidoParaRechazar, setPedidoParaRechazar] = useState<Pedido | null>(null);
   const [motivoModificacion, setMotivoModificacion] = useState('');
@@ -83,11 +86,12 @@ export default function PedidosScreen() {
 
     let consulta = supabase
       .from('pedidos')
-      .select('id, mesa_id, cliente_id, estado, subtotal, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, producto:productos(nombre))')
+      .select('id, mesa_id, cliente_id, estado, subtotal, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))')
       .order('created_at', { ascending: false });
 
     if (esCliente) consulta = consulta.eq('cliente_id', usuario.id);
-    else if (esMozo) consulta = consulta.eq('estado', 'solicitado');
+    // NUEVO: El mozo ahora busca tanto los solicitados como los que ya salieron de cocina
+    else if (esMozo) consulta = consulta.in('estado', ['solicitado', 'listo_para_entregar']);
     else if (sectorPersonal) consulta = consulta.eq('estado', 'confirmado');
     else {
       setPedidos([]);
@@ -102,12 +106,17 @@ export default function PedidosScreen() {
     } else {
       const cargados = (data ?? []) as unknown as Pedido[];
       setPedidos(sectorPersonal
-        ? cargados.filter((pedido) => pedido.items_pedido?.some((item) => item.sector === sectorPersonal))
+        // NUEVO: Filtra el pedido para que desaparezca si ya no te quedan productos pendientes en tu sector
+        ? cargados.filter((pedido) => 
+            pedido.items_pedido?.some((item) => item.sector === sectorPersonal && item.estado !== 'listo')
+          )
         : cargados);
     }
     setCargando(false);
-    setActualizando(false);
+    // setActualizando(false);
   }, [esCliente, esMozo, sectorPersonal, usuario]);
+
+
 
   useFocusEffect(useCallback(() => {
     void cargarPedidos();
@@ -115,16 +124,23 @@ export default function PedidosScreen() {
 
     const canal = supabase
       .channel(`pedidos_${perfil}_${usuario.id}`)
+      // MODIFICADO: Escucha cambios generales del pedido (ej. confirmado, entregado)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, () => {
         void cargarPedidos();
       })
+      // NUEVO: Escucha cambios individuales de los productos (ej. cuando la cocina marca "listo")
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items_pedido' }, () => {
+        void cargarPedidos();
+      })
       .subscribe();
+      
     return () => { void supabase.removeChannel(canal); };
   }, [cargarPedidos, perfil, usuario]));
 
+
   const cambiarEstado = async (
     pedido: Pedido,
-    nuevoEstado: 'rechazado' | 'confirmado',
+    nuevoEstado: 'rechazado' | 'confirmado' | 'listo_para_entregar' | 'entregado' | 'recibido',
     motivo?: string,
   ): Promise<boolean> => {
     if (pedidoEnProceso) return false;
@@ -134,7 +150,7 @@ export default function PedidosScreen() {
         .from('pedidos')
         .update({ estado: nuevoEstado })
         .eq('id', pedido.id)
-        .eq('estado', 'solicitado')
+        // .eq('estado', 'solicitado')
         .select('id')
         .maybeSingle();
       if (error) throw error;
@@ -195,6 +211,40 @@ export default function PedidosScreen() {
     }
   };
 
+// NUEVO BLOQUE: Lógica para que los TryCatcheros de cocina/bar marquen sus preparaciones
+  const marcarItemListo = async (itemId: string, pedidoId: string) => {
+    try {
+      // 1. Actualiza solo el ítem presionado
+      await supabase.from('items_pedido').update({ estado: 'listo' }).eq('id', itemId);
+
+      // 2. Consulta el estado de todos los ítems pertenecientes a este pedido
+      const { data: items } = await supabase
+        .from('items_pedido')
+        .select('estado')
+        .eq('pedido_id', pedidoId);
+
+      // 3. Verifica si absolutamente todos están listos
+      const todosListos = items?.every((item) => item.estado === 'listo');
+
+      if (todosListos) {
+        // 4. Si están listos, actualiza el estado general y lanza la Push Notification
+        await cambiarEstado({ id: pedidoId } as Pedido, 'listo_para_entregar');
+        
+        void notificarPerfiles(['mozo'], {
+          titulo: '¡Pedido completo!',
+          mensaje: 'Cocina y bar finalizaron. Listo para entregar a la mesa.',
+          datos: { tipo: 'pedido_listo', pedido_id: pedidoId },
+        });
+      } else {
+        // 5. Si faltan productos, solo refresca la vista
+        await cargarPedidos(); 
+      }
+    } catch (error) {
+      console.error('Error al marcar ítem como listo:', error);
+    }
+  };
+
+
   const abrirSolicitudModificacion = (pedido: Pedido) => {
     setPedidoParaRechazar(pedido);
     setMotivoModificacion('');
@@ -226,8 +276,11 @@ export default function PedidosScreen() {
   const renderPedido = ({ item: pedido }: { item: Pedido }) => {
     const lineas = (pedido.items_pedido ?? []).filter((linea) => !sectorPersonal || linea.sector === sectorPersonal);
     const estado = pedido.estado;
+
     return (
       <View style={styles.pedido}>
+        
+        {/* --- CABECERA DEL PEDIDO --- */}
         <View style={styles.cardHeader}>
           <View style={styles.tableBadge}>
             <Ionicons name="restaurant-outline" size={18} color="#FFF7ED" />
@@ -237,88 +290,155 @@ export default function PedidosScreen() {
             <Text style={styles.cardTitle}>Mesa {pedido.mesa?.numero ?? '—'}</Text>
             <Text style={styles.cardDate}>{new Date(pedido.created_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</Text>
           </View>
-          {!sectorPersonal && <Text style={[styles.status, estado === 'rechazado' && styles.statusRejected]}>
-            {etiquetaEstado[estado] ?? estado}
-          </Text>}
+          {!sectorPersonal && (
+            <Text style={[styles.status, estado === 'rechazado' && styles.statusRejected]}>
+              {etiquetaEstado[estado] ?? estado}
+            </Text>
+          )}
         </View>
 
+        {/* --- LISTA DE PRODUCTOS --- */}
         <View style={styles.items}>
           {lineas.map((linea) => (
             <View key={linea.id} style={styles.itemRow}>
               <Text style={styles.itemQuantity}>{linea.cantidad}×</Text>
               <Text style={styles.itemName}>{linea.producto?.nombre ?? 'Producto'}</Text>
-              {!sectorPersonal && <Text style={styles.itemPrice}>{formatearPrecio(Number(linea.precio_unitario) * linea.cantidad)}</Text>}
+              
+              {!sectorPersonal && (
+                <Text style={styles.itemPrice}>{formatearPrecio(Number(linea.precio_unitario) * linea.cantidad)}</Text>
+              )}
+              
+              {/* Botón para que Cocina/Bar marquen su producto como listo */}
+
+
+              {sectorPersonal && linea.estado !== 'listo' && (
+                <Pressable
+                  style={styles.readyButton}
+                  onPress={() => void marcarItemListo(linea.id, pedido.id)}
+                >
+                  <Ionicons name="checkmark-outline" size={16} color="#FFF7ED" />
+                  <Text style={styles.readyButtonText}>Listo</Text>
+                </Pressable>
+              )}
             </View>
           ))}
         </View>
 
-        {!sectorPersonal && <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total del pedido</Text>
-          <Text style={styles.totalValue}>{formatearPrecio(pedido.total_final)}</Text>
-        </View>}
-
-        {esMozo && <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.actionButton, styles.rejectButton]}
-            disabled={pedidoEnProceso === pedido.id}
-            onPress={() => abrirSolicitudModificacion(pedido)}
-          >
-            <Ionicons name="create-outline" size={18} color="#FFF7ED" />
-            <Text style={styles.actionText}>Pedir cambios</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.actionButton, styles.confirmButton]}
-            disabled={pedidoEnProceso === pedido.id}
-            onPress={() => void cambiarEstado(pedido, 'confirmado')}
-          >
-            {pedidoEnProceso === pedido.id ? <ActivityIndicator color="#FFF7ED" /> : <>
-              <Ionicons name="checkmark-circle-outline" size={18} color="#FFF7ED" />
-              <Text style={styles.actionText}>Confirmar y enviar</Text>
-            </>}
-          </Pressable>
-        </View>}
-
-        {esCliente && estado === 'rechazado' && <Pressable
-          accessibilityRole="button"
-          style={[styles.actionButton, styles.confirmButton, styles.editButton]}
-          onPress={() => void editarPedido(pedido)}
-        >
-          <Ionicons name="create-outline" size={18} color="#FFF7ED" />
-          <Text style={styles.actionText}>Modificar productos y reenviar</Text>
-        </Pressable>}
-
-        {esCliente && estado === 'rechazado' && <Pressable
-          accessibilityRole="button"
-          style={[styles.actionButton, styles.messageButton]}
-          onPress={() => setMesaChat(pedido.mesa?.numero ?? null)}
-        >
-          <Ionicons name="chatbubble-ellipses-outline" size={18} color="#FFF7ED" />
-          <Text style={styles.actionText}>Ver indicaciones del mozo</Text>
-        </Pressable>}
-
-        {esCliente && estado === 'confirmado' && <View style={styles.games}>
-          <Text style={styles.gamesTitle}>Juegos</Text>
-          <View style={styles.gameButtons}>
-            {[
-              { label: 'Fácil', discount: '10%', icon: 'happy-outline' as const },
-              { label: 'Intermedio', discount: '15%', icon: 'game-controller-outline' as const },
-              { label: 'Difícil', discount: '20%', icon: 'trophy-outline' as const },
-            ].map((juego) => (
-              <Pressable
-                key={juego.label}
-                accessibilityRole="button"
-                style={styles.gameButton}
-                onPress={() => Alert.alert('Próximamente', 'Este juego estará disponible en una próxima versión.')}
-              >
-                <Ionicons name={juego.icon} size={20} color="#E9C46A" />
-                <Text style={styles.gameLabel}>{juego.label}</Text>
-                <Text style={styles.gameDiscount}>{juego.discount} de descuento</Text>
-              </Pressable>
-            ))}
+        {/* --- TOTAL (Oculto para sectores) --- */}
+        {!sectorPersonal && (
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Total del pedido</Text>
+            <Text style={styles.totalValue}>{formatearPrecio(pedido.total_final)}</Text>
           </View>
-        </View>}
+        )}
+
+        {/* --- ACCIONES DEL MOZO: Pedido Nuevo --- */}
+        {esMozo && estado === 'solicitado' && (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.rejectButton]}
+              disabled={pedidoEnProceso === pedido.id}
+              onPress={() => abrirSolicitudModificacion(pedido)}
+            >
+              <Ionicons name="create-outline" size={18} color="#FFF7ED" />
+              <Text style={styles.actionText}>Pedir cambios</Text>
+            </Pressable>
+            
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton]}
+              disabled={pedidoEnProceso === pedido.id}
+              onPress={() => void cambiarEstado(pedido, 'confirmado')}
+            >
+              {pedidoEnProceso === pedido.id ? (
+                <ActivityIndicator color="#FFF7ED" />
+              ) : (
+                <>
+                  <Ionicons name="checkmark-circle-outline" size={18} color="#FFF7ED" />
+                  <Text style={styles.actionText}>Confirmar y enviar</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
+        )}
+
+        {/* --- ACCIONES DEL MOZO: Entregar en Mesa --- */}
+        {esMozo && estado === 'listo_para_entregar' && (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton]}
+              onPress={() => void cambiarEstado(pedido, 'entregado')}
+            >
+              <Ionicons name="restaurant-outline" size={18} color="#FFF7ED" />
+              <Text style={styles.actionText}>Entregar en mesa</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* --- ACCIONES DEL CLIENTE: Pedido Rechazado --- */}
+        {esCliente && estado === 'rechazado' && (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton, styles.editButton]}
+              onPress={() => void editarPedido(pedido)}
+            >
+              <Ionicons name="create-outline" size={18} color="#FFF7ED" />
+              <Text style={styles.actionText}>Modificar productos y reenviar</Text>
+            </Pressable>
+            
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.messageButton]}
+              onPress={() => setMesaChat(pedido.mesa?.numero ?? null)}
+            >
+              <Ionicons name="chatbubble-ellipses-outline" size={18} color="#FFF7ED" />
+              <Text style={styles.actionText}>Ver indicaciones del mozo</Text>
+            </Pressable>
+          </>
+        )}
+
+        {/* --- ACCIONES DEL CLIENTE: Confirmar Recepción --- */}
+        {esCliente && estado === 'entregado' && (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton]}
+              onPress={() => void cambiarEstado(pedido, 'recibido')}
+            >
+              <Ionicons name="thumbs-up-outline" size={18} color="#FFF7ED" />
+              <Text style={styles.actionText}>Confirmar recepción del pedido</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* --- JUEGOS DEL CLIENTE (Solo cuando está comiendo) --- */}
+        {esCliente && ['confirmado', 'listo_para_entregar', 'entregado', 'recibido'].includes(estado) && (
+          <View style={styles.games}>
+            <Text style={styles.gamesTitle}>Juegos</Text>
+            <View style={styles.gameButtons}>
+              {[
+                { label: 'Fácil', discount: '10%', icon: 'happy-outline' as const },
+                { label: 'Intermedio', discount: '15%', icon: 'game-controller-outline' as const },
+                { label: 'Difícil', discount: '20%', icon: 'trophy-outline' as const },
+              ].map((juego) => (
+                <Pressable
+                  key={juego.label}
+                  accessibilityRole="button"
+                  style={styles.gameButton}
+                  onPress={() => Alert.alert('Próximamente', 'Este juego estará disponible en una próxima versión.')}
+                >
+                  <Ionicons name={juego.icon} size={20} color="#E9C46A" />
+                  <Text style={styles.gameLabel}>{juego.label}</Text>
+                  <Text style={styles.gameDiscount}>{juego.discount} de descuento</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+        
       </View>
     );
   };
@@ -340,9 +460,9 @@ export default function PedidosScreen() {
           <Text style={styles.title}>{titulo}</Text>
           <Text style={styles.subtitle}>{esMozo ? 'La comanda llega a cocina y bar solo al confirmarla.' : 'Actualización en tiempo real'}</Text>
         </View>
-        <Pressable onPress={() => { setActualizando(true); void cargarPedidos(); }} style={styles.refreshButton} accessibilityRole="button" accessibilityLabel="Actualizar pedidos">
+        {/* <Pressable onPress={() => { setActualizando(true); void cargarPedidos(); }} style={styles.refreshButton} accessibilityRole="button" accessibilityLabel="Actualizar pedidos">
           <Ionicons name="refresh" size={21} color="#FFF7ED" />
-        </Pressable>
+        </Pressable> */}
       </View>
 
       {cargando ? <View style={styles.center}>
@@ -352,7 +472,7 @@ export default function PedidosScreen() {
         keyExtractor={(pedido) => pedido.id}
         renderItem={renderPedido}
         contentContainerStyle={pedidos.length ? styles.listContent : styles.emptyList}
-        refreshControl={<RefreshControl refreshing={actualizando} onRefresh={() => { setActualizando(true); void cargarPedidos(); }} tintColor="#F4A261" />}
+        // refreshControl={<RefreshControl refreshing={actualizando} onRefresh={() => { setActualizando(true); void cargarPedidos(); }} tintColor="#F4A261" />}
         ListEmptyComponent={<View style={styles.emptyState}>
           <Ionicons name="receipt-outline" size={48} color="#F4A261" />
           <Text style={styles.emptyText}>{textoVacio}</Text>
@@ -497,4 +617,18 @@ const styles = StyleSheet.create({
   gameButton: { alignItems: 'center', backgroundColor: '#29100A', borderColor: '#885A46', borderRadius: 8, borderWidth: 1, flex: 1, gap: 4, justifyContent: 'center', minHeight: 84, padding: 6 },
   gameLabel: { color: '#FFF7ED', fontSize: 12, fontWeight: '800', textAlign: 'center' },
   gameDiscount: { color: '#E9C46A', fontSize: 10, textAlign: 'center' },
+  readyButton: {
+    backgroundColor: '#39805C',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  readyButtonText: {
+    color: '#FFF7ED',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
