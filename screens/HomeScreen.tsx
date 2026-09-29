@@ -143,80 +143,81 @@ export default function HomeScreen() {
           .on(
             'postgres_changes',
             {
-              event: '*',
-              schema: 'public',
-              table: 'lista_espera',
-              filter: `cliente_id=eq.${clienteId}`,
+              titulo: 'Escanear QR de mesa',
+              descripcion: tieneMesaAsignada
+                ? 'Escaneá el código QR de tu mesa asignada'
+                : 'Esperá a que te asignen una mesa',
+              icono: 'qr-code-outline',
+              color: '#F4A261',
+              onPress: () =>
+                navigation.navigate('ListaEspera', { iniciarEscaneoMesa: true }),
+              disponible: tieneMesaAsignada,
             },
-            () => void cargarEstadoCliente()
-          )
-          .subscribe();
+            {
+              titulo: 'Mis pedidos',
+              descripcion: 'Revisá el estado y las novedades de tu pedido',
+              icono: 'receipt-outline',
+              color: '#E9C46A',
+              onPress: () => navigation.navigate('Pedidos'),
+              disponible: true,
+            },
+          ]
+        : esCocinero || esCantinero
+      ? [
+          {
+            titulo: esCantinero ? 'Agregar bebida' : 'Agregar comida',
+            descripcion: 'Cargá productos para la carta',
+            icono: esCantinero ? 'wine-outline' : 'restaurant-outline',
+            color: '#F4A261',
+            onPress: () => navigation.navigate('CargarProductos'),
+            disponible: true,
+          },
+          {
+            titulo: 'Mi sector',
+            descripcion: 'Revisá los pedidos confirmados para tu sector',
+            icono: 'clipboard-outline',
+            color: '#E9C46A',
+            onPress: () => navigation.navigate('Pedidos'),
+            disponible: true,
+          },
+        ]
+          : esMozo
+        ? [
+            {
+              titulo: 'Consultas de clientes',
+              descripcion: 'Responder mensajes y llamados de mesas',
+              icono: 'chatbubbles-outline',
+              color: '#F4A261',
+              onPress: () => navigation.navigate('ConsultasMozo'),
+              disponible: true,
+            },
+            {
+              titulo: 'Pedidos por confirmar',
+              descripcion: 'Revisá, rechazá o confirmá pedidos de las mesas',
+              icono: 'receipt-outline',
+              color: '#E9C46A',
+              onPress: () => navigation.navigate('Pedidos'),
+              disponible: true,
+            },
+          ] 
+      : [
+          {
+            titulo: 'Mis reservas',
+            descripcion: 'Consultá tus próximas visitas',
+            icono: 'calendar-outline',
+            color: '#F4A261',
+            disponible: false,
+          },
+          {
+            titulo: 'Carta del restaurante',
+            descripcion: 'Explorá comidas y bebidas disponibles',
+            icono: 'book-outline',
+            color: '#E9C46A',
+            disponible: false,
+          },
+        ];
 
-        return () => {
-          void supabase.removeChannel(canalCliente);
-        };
-      }
-    }, [esAdministrador, clienteId, cargarClientesPendientes, cargarEstadoCliente])
-  );
-
-  const refrescarPendientes = async () => {
-    setActualizandoClientes(true);
-    await cargarClientesPendientes().finally(() => setActualizandoClientes(false));
-  };
-
-  const actualizarEstadoCliente = (
-    cliente: ClientePendiente,
-    estado: 'aprobado' | 'rechazado'
-  ) => {
-    const accion = estado === 'aprobado' ? 'aceptar' : 'rechazar';
-    modalService.show({
-      title: `${estado === 'aprobado' ? 'Aceptar' : 'Rechazar'} cliente`,
-      message: `¿Deseas ${accion} a ${cliente.nombre} ${cliente.apellido}?`,
-      confirmText: estado === 'aprobado' ? 'Aceptar' : 'Rechazar',
-      cancelText: 'Cancelar',
-      onConfirm: () => {
-        void withLoading('ACTUALIZANDO CLIENTE', async () => {
-          setProcesandoId(cliente.id);
-          const { error } = await supabase
-            .from('usuarios')
-            .update({ estado_aprobacion: estado })
-            .eq('id', cliente.id)
-            .eq('perfil', 'cliente_registrado');
-
-          if (error) throw error;
-
-          if (estado === 'aprobado') {
-            void notificarUsuario(cliente.id, {
-              titulo: 'Registro aprobado',
-              mensaje: 'Tu registro fue aprobado. Ya podés ingresar a la aplicación.',
-              datos: { tipo: 'registro_aprobado' },
-            }).catch((err: unknown) => console.warn('No se pudo enviar push:', err));
-          }
-
-          void enviarMailRegistroFinalizado(
-            cliente.email,
-            `${cliente.nombre} ${cliente.apellido}`,
-            estado
-          ).catch((mailError: unknown) => console.error('Error enviando mail:', mailError));
-
-          setClientesPendientes((actuales) =>
-            actuales.filter((actual) => actual.id !== cliente.id)
-          );
-        })
-          .catch(() => {
-            modalService.show({
-              title: 'No se pudo actualizar',
-              message: 'El estado no fue modificado. Intenta nuevamente.',
-              confirmText: 'Aceptar',
-              showCancel: false,
-            });
-          })
-          .finally(() => setProcesandoId(null));
-      },
-    });
-  };
-
-  const handleLogout = () => {
+  const handleLogoutRequest = () => {
     modalService.show({
       title: 'Cerrar sesión',
       message: '¿Deseas salir de tu cuenta?',

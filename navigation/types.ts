@@ -14,6 +14,7 @@ export type AppStackParamList = {
   CargarProductos: undefined;
   GestionClientes: undefined;
   RegistroClienteMetre: undefined; 
-  Menu: { numeroMesa?: string | undefined };
+  Menu: { numeroMesa?: string | undefined; editarPedidoId?: string };
+  Pedidos: { pedidoId?: string } | undefined;
   ConsultasMozo: undefined;
 };

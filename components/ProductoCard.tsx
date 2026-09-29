@@ -86,7 +86,19 @@ const CarruselImagenes = ({ imagenes }: { imagenes: string[] }) => {
   );
 };
 
-export const ProductoCard = ({ producto, availableHeight }: { producto: any, availableHeight: number }) => (
+export const ProductoCard = ({
+  producto,
+  availableHeight,
+  cantidad,
+  onAgregar,
+  onQuitar,
+}: {
+  producto: any;
+  availableHeight: number;
+  cantidad: number;
+  onAgregar: () => void;
+  onQuitar: () => void;
+}) => (
   // El fallback de 600 evita que la app muera si availableHeight tarda un milisegundo en calcularse
   <View style={[styles.card, { height: availableHeight > 0 ? availableHeight : 600 }]}>
     <CarruselImagenes imagenes={producto.imagenes} />
@@ -101,6 +113,28 @@ export const ProductoCard = ({ producto, availableHeight }: { producto: any, ava
       
       <View style={styles.tiempoBadge}>
         <Text style={styles.textoTiempo}>Tiempo estimado de elaboración: {producto.tiempoElaboracion}</Text>
+      </View>
+      <View style={styles.quantityRow}>
+        <Text style={styles.quantityLabel}>Cantidad para la mesa</Text>
+        <View style={styles.quantityControls}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Quitar una unidad de ${producto.nombre}`}
+            style={styles.quantityButton}
+            onPress={onQuitar}
+          >
+            <Ionicons name="remove" size={20} color="#FFF7ED" />
+          </TouchableOpacity>
+          <Text style={styles.quantityValue}>{cantidad}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Agregar una unidad de ${producto.nombre}`}
+            style={styles.quantityButton}
+            onPress={onAgregar}
+          >
+            <Ionicons name="add" size={20} color="#FFF7ED" />
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   </View>
@@ -219,4 +253,21 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#C59D89',
   },
+  quantityRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  quantityLabel: { color: '#FFF7ED', fontSize: 14, fontWeight: '700' },
+  quantityControls: { alignItems: 'center', flexDirection: 'row', gap: 14 },
+  quantityButton: {
+    alignItems: 'center',
+    backgroundColor: '#D95D39',
+    borderRadius: 8,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  quantityValue: { color: '#FFF7ED', fontSize: 18, fontWeight: '800', minWidth: 20, textAlign: 'center' },
 });
