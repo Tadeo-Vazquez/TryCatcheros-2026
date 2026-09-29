@@ -162,6 +162,14 @@ export default function HomeScreen() {
                 navigation.navigate('ListaEspera', { iniciarEscaneoMesa: true }),
               disponible: tieneMesaAsignada,
             },
+            {
+              titulo: 'Mis pedidos',
+              descripcion: 'Revisá el estado y las novedades de tu pedido',
+              icono: 'receipt-outline',
+              color: '#E9C46A',
+              onPress: () => navigation.navigate('Pedidos'),
+              disponible: true,
+            },
           ]
         : esCocinero || esCantinero
       ? [
@@ -175,10 +183,11 @@ export default function HomeScreen() {
           },
           {
             titulo: 'Mi sector',
-            descripcion: 'Próximamente podrás consultar tus tareas',
+            descripcion: 'Revisá los pedidos confirmados para tu sector',
             icono: 'clipboard-outline',
             color: '#E9C46A',
-            disponible: false,
+            onPress: () => navigation.navigate('Pedidos'),
+            disponible: true,
           },
         ]
           : esMozo
@@ -189,6 +198,14 @@ export default function HomeScreen() {
               icono: 'chatbubbles-outline',
               color: '#F4A261',
               onPress: () => navigation.navigate('ConsultasMozo'),
+              disponible: true,
+            },
+            {
+              titulo: 'Pedidos por confirmar',
+              descripcion: 'Revisá, rechazá o confirmá pedidos de las mesas',
+              icono: 'receipt-outline',
+              color: '#E9C46A',
+              onPress: () => navigation.navigate('Pedidos'),
               disponible: true,
             },
           ] 
