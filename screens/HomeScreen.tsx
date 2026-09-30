@@ -62,22 +62,75 @@ export default function HomeScreen() {
   const [tieneMesaAsignada, setTieneMesaAsignada] = useState(false);
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
 
-  // --- INICIO LÓGICA DUEÑO/SUPERVISOR ---
   const [clientesPendientes, setClientesPendientes] = useState<ClientePendiente[]>([]);
   const [cargandoClientes, setCargandoClientes] = useState(false);
   const [actualizandoClientes, setActualizandoClientes] = useState(false);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
-
+  
+  
+  // --- INICIO LÓGICA ESCÁNER QR DE MESA (EMPLEADOS) ---
+  const [escanerMesaVisible, setEscanerMesaVisible] = useState(false);
+  
+  const procesarQRMesaEmpleado = async (data: string) => {
+    setEscanerMesaVisible(false);
+    
+    // Extraer el número de mesa del QR (formato: trycatcheros:mesa-numero:X)
+    const contenido = data.replace(/^\uFEFF/, "").trim();
+    const coincidencia = contenido.match(/^trycatcheros\s*:\s*mesa\s*-\s*numero\s*:\s*(\d+)$/i);
+    const numeroEscaneado = coincidencia?.[1]?.replace(/^0+(?=\d)/, "").trim();
+    
+    if (!numeroEscaneado) {
+      modalService.show({
+        title: 'Código inválido',
+        message: 'El código QR escaneado no corresponde a una mesa válida del local.',
+        confirmText: 'Aceptar',
+        showCancel: false,
+      });
+      return;
+    }
+    
+    void withLoading('CONSULTANDO MESA...', async () => {
+      const { data: mesaInfo, error } = await supabase
+      .from('mesas')
+      .select('numero, comensales, tipo, disponibilidad')
+      .eq('numero', Number(numeroEscaneado))
+      .maybeSingle();
+      
+      if (error || !mesaInfo) {
+        modalService.show({
+          title: 'Mesa no encontrada',
+          message: `No se encontró información para la mesa #${numeroEscaneado}.`,
+          confirmText: 'Aceptar',
+          showCancel: false,
+        });
+        return;
+      }
+      
+      // Formatear tipo de mesa para mostrar
+      const tipoFormateado = mesaInfo.tipo === 'movilidad_reducida' 
+      ? 'Movilidad reducida' 
+      : mesaInfo.tipo === 'vip' ? 'VIP' : 'Estándar';
+      
+      // Mostrar la información al empleado según el requerimiento
+      modalService.show({
+        title: `Información - Mesa #${mesaInfo.numero}`,
+        message: `Estado: ${mesaInfo.disponibilidad.toUpperCase()}\nCapacidad: ${mesaInfo.comensales} comensales\nTipo: ${tipoFormateado}`,
+        confirmText: 'Cerrar',
+        showCancel: false,
+      });
+    });
+  };
+  // --- INICIO LÓGICA DUEÑO/SUPERVISOR ---
   const cargarClientesPendientes = useCallback(async () => {
     const { data, error } = await supabase
-      .from('usuarios')
-      .select('id, nombre, apellido, email, foto_url, estado_aprobacion')
-      .eq('perfil', 'cliente_registrado')
-      .eq('estado_aprobacion', 'pendiente')
-      .order('apellido', { ascending: true });
+    .from('usuarios')
+    .select('id, nombre, apellido, email, foto_url, estado_aprobacion')
+    .eq('perfil', 'cliente_registrado')
+    .eq('estado_aprobacion', 'pendiente')
+    .order('apellido', { ascending: true });
     if (!error) setClientesPendientes((data ?? []) as ClientePendiente[]);
   }, []);
-
+  
   useFocusEffect(
     useCallback(() => {
       if (esAdministrador) {
