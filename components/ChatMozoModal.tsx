@@ -1,23 +1,22 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { notificarPerfiles, notificarUsuario } from '@/src/services/notifications';
 import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   FlatList,
   StyleSheet,
   Modal,
-  KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   Keyboard,
+  Pressable,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
 
 interface MensajeChat {
   id: string;
@@ -44,29 +43,70 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
   const [nuevoMensaje, setNuevoMensaje] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [enviando, setEnviando] = useState(false);
+
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [altoBaseOverlay, setAltoBaseOverlay] = useState(0);
+  const [altoActualOverlay, setAltoActualOverlay] = useState(0);
+
   const flatListRef = useRef<FlatList>(null);
   const numMesa = Number(numeroMesa);
 
-  // Auto-scroll al último mensaje al abrir el teclado
-  useEffect(() => {
-    const keyboardListener = Keyboard.addListener(
-      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
-      () => {
-        setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: true });
-        }, 100);
-      }
-    );
-
-    return () => {
-      keyboardListener.remove();
-    };
+  const desplazarAlFinal = useCallback((animated = true) => {
+    setTimeout(() => {
+      flatListRef.current?.scrollToEnd({ animated });
+    }, 120);
   }, []);
 
   useEffect(() => {
-    if (!visible) return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    //  Cargar historial existente
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  // Si cambia el alto disponible o el estado del teclado, aseguramos ver el último mensaje
+  useEffect(() => {
+    if (visible) {
+      desplazarAlFinal(true);
+    }
+  }, [keyboardHeight, altoActualOverlay, visible, desplazarAlFinal]);
+
+  const handleOverlayLayout = (event: LayoutChangeEvent) => {
+    const nuevoAlto = event.nativeEvent.layout.height;
+    setAltoActualOverlay(nuevoAlto);
+    if (keyboardHeight === 0 || nuevoAlto > altoBaseOverlay) {
+      setAltoBaseOverlay(nuevoAlto);
+    }
+  };
+
+  // Si el sistema operativo ya achicó el contenedor nativamente (adjustResize),
+  // descontamos esa reducción para no duplicar el margen en ningún dispositivo.
+  const reduccionNativa =
+    altoBaseOverlay > 0 && altoActualOverlay > 0
+      ? Math.max(0, altoBaseOverlay - altoActualOverlay)
+      : 0;
+
+  const paddingTecladoDinamico =
+    keyboardHeight > 0 ? Math.max(0, keyboardHeight - reduccionNativa) : 0;
+
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+
     const cargarHistorial = async () => {
       setCargando(true);
       const { data, error } = await supabase
@@ -84,13 +124,13 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
 
       if (!error && data) {
         setMensajes(data as any);
+        desplazarAlFinal(false);
       }
       setCargando(false);
     };
 
-    cargarHistorial();
+    void cargarHistorial();
 
-    // Suscribirse a inserciones en tiempo real de esta mesa
     const canal = supabase
       .channel(`chat_mesa_${numMesa}`)
       .on(
@@ -102,7 +142,6 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
           filter: `mesa_numero=eq.${numMesa}`,
         },
         async (payload) => {
-          // Obtener datos del usuario emisor del nuevo mensaje
           const { data: userData } = await supabase
             .from('usuarios')
             .select('nombre, apellido, perfil')
@@ -118,226 +157,301 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
             usuario: userData || undefined,
           };
 
-          setMensajes((prev) => [...prev, mensajeConUsuario]);
+          setMensajes((prev) => {
+            if (prev.some((m) => m.id === mensajeConUsuario.id)) {
+              return prev;
+            }
+            return [...prev, mensajeConUsuario];
+          });
+          desplazarAlFinal(true);
         }
       )
       .subscribe();
 
     return () => {
-      supabase.removeChannel(canal);
+      void supabase.removeChannel(canal);
     };
-  }, [visible, numMesa]);
-
+  }, [visible, numMesa, desplazarAlFinal]);
 
   const handleEnviar = async () => {
-  const texto = nuevoMensaje.trim();
-  if (!texto || !usuario?.id) return;
+    const texto = nuevoMensaje.trim();
+    if (!texto || !usuario?.id || enviando) return;
 
-  setNuevoMensaje('');
+    setEnviando(true);
+    setNuevoMensaje('');
 
-  // 1. Guardar mensaje en base de datos
-  const { error } = await supabase.from('consultas_mozo').insert({
-    mesa_numero: numMesa,
-    emisor_id: usuario.id,
-    mensaje: texto,
-  });
+    const { data: insertado, error } = await supabase
+      .from('consultas_mozo')
+      .insert({
+        mesa_numero: numMesa,
+        emisor_id: usuario.id,
+        mensaje: texto,
+      })
+      .select('id, mesa_numero, emisor_id, mensaje, creado_en')
+      .single();
 
-  if (error) {
-    console.error('Error enviando consulta al mozo:', error.message);
-    return;
-  }
+    setEnviando(false);
 
-  const esMozo = usuario?.perfil?.toLowerCase() === 'mozo';
-
-  if (!esMozo) {
-    // Si el emisor es CLIENTE -> notificar a todos los mozos
-    void notificarPerfiles(['mozo'], {
-      titulo: `Consulta - Mesa #${numMesa}`,
-      mensaje: `${usuario.nombre || 'El cliente'} envió un mensaje: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
-      datos: { tipo: 'consulta_mozo', mesa: String(numMesa) },
-    }).catch((err) => console.warn('Error push mozo:', err));
-  } else {
-    // Si el emisor es MOZO -> buscar quién es el cliente asignado a esta mesa para notificarlo
-    try {
-      const { data: esperaCliente } = await supabase
-        .from('lista_espera')
-        .select('cliente_id, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
-        .eq('estado', 'asignado')
-        .filter('mesa.numero', 'eq', numMesa)
-        .maybeSingle();
-
-      if (esperaCliente?.cliente_id) {
-        void notificarUsuario(esperaCliente.cliente_id, {
-          titulo: `Respuesta del Mozo - Mesa #${numMesa}`,
-          mensaje: `${usuario.nombre || 'El mozo'}: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
-          datos: { tipo: 'respuesta_mozo', mesa: String(numMesa) },
-        }).catch((err) => console.warn('Error push cliente:', err));
-      }
-    } catch (e) {
-      console.warn('No se pudo identificar cliente para push:', e);
+    if (error) {
+      console.error('Error enviando consulta al mozo:', error.message);
+      setNuevoMensaje(texto);
+      return;
     }
-  }
-};
 
-  const formatearHora = (fechaIso: string) => {
+    if (insertado) {
+      const nuevoMsgLocal: MensajeChat = {
+        ...insertado,
+        usuario: {
+          nombre: usuario.nombre,
+          apellido: usuario.apellido,
+          perfil: usuario.perfil,
+        },
+      };
+      setMensajes((prev) =>
+        prev.some((m) => m.id === nuevoMsgLocal.id) ? prev : [...prev, nuevoMsgLocal]
+      );
+      desplazarAlFinal(true);
+    }
+
+    const esMozo = usuario?.perfil?.toLowerCase() === 'mozo';
+    if (!esMozo) {
+      void notificarPerfiles(['mozo'], {
+        titulo: `Consulta - Mesa #${numMesa}`,
+        mensaje: `${usuario.nombre || 'El cliente'}: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
+        datos: { tipo: 'consulta_mozo', mesa: String(numMesa) },
+      }).catch((err) => console.warn('Error push mozo:', err));
+    } else {
+      try {
+        const { data: esperaCliente } = await supabase
+          .from('lista_espera')
+          .select('cliente_id, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
+          .eq('estado', 'asignado')
+          .filter('mesa.numero', 'eq', numMesa)
+          .maybeSingle();
+
+        if (esperaCliente?.cliente_id) {
+          void notificarUsuario(esperaCliente.cliente_id, {
+            titulo: `Respuesta del Mozo - Mesa #${numMesa}`,
+            mensaje: `${usuario.nombre || 'El mozo'}: "${texto.slice(0, 50)}${texto.length > 50 ? '...' : ''}"`,
+            datos: { tipo: 'respuesta_mozo', mesa: String(numMesa) },
+          }).catch((err) => console.warn('Error push cliente:', err));
+        }
+      } catch (e) {
+        console.warn('No se pudo identificar cliente para push:', e);
+      }
+    }
+  };
+
+  const formatearFechaHora = (fechaIso: string) => {
     try {
       const d = new Date(fechaIso);
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      return `${d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })} - ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} hs`;
     } catch {
       return '';
     }
   };
 
+  const paddingInferiorBarra =
+    keyboardHeight > 0 ? 10 : Math.max(insets.bottom, 12);
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={styles.keyboardAvoidingView}
-        >
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      onRequestClose={onClose}
+    >
+      <View
+        onLayout={handleOverlayLayout}
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets.top, 16),
+            paddingBottom: paddingTecladoDinamico,
+          },
+        ]}
+      >
+        {/* Fondo táctil para cerrar el modal */}
+        <Pressable
+          style={styles.backdrop}
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        />
+
+        {/* Tarjeta del chat */}
+        <View style={[styles.sheetContainer, keyboardHeight > 0 && styles.sheetContainerKeyboard]}>
           {/* Cabecera */}
           <View style={styles.header}>
-            <View style={styles.headerTitleBox}>
-              <Ionicons name="chatbubbles-outline" size={22} color="#F4A261" />
-              <Text style={styles.headerTitle}>Consulta al Mozo · Mesa {numMesa}</Text>
+            <View style={styles.indicatorBar} />
+            <View style={styles.headerTitleRow}>
+              <View style={styles.headerLeft}>
+                <Ionicons name="chatbubbles" size={22} color="#F4A261" />
+                <Text style={styles.headerTitle}>Mesa #{numMesa} • Mozo</Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss();
+                  onClose();
+                }}
+                style={styles.closeBtn}
+                hitSlop={10}
+              >
+                <Ionicons name="close-circle" size={28} color="#FFF7ED" />
+              </Pressable>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-              <Ionicons name="chevron-down" size={26} color="#FFF" />
-            </TouchableOpacity>
           </View>
 
-          {/* Lista de mensajes */}
-          {cargando ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator size="large" color="#D95D39" />
-              <Text style={styles.infoText}>Cargando mensajes...</Text>
-            </View>
-          ) : mensajes.length === 0 ? (
-            <View style={styles.centerBox}>
-              <Ionicons name="information-circle-outline" size={40} color="#885A46" />
-              <Text style={styles.infoText}>
-                No hay consultas registradas. Escribe abajo para comunicarte con el mozo.
-              </Text>
-            </View>
-          ) : (
-            <FlatList
-              ref={flatListRef}
-              data={mensajes}
-              keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listContent}
-              keyboardShouldPersistTaps="handled"
-              onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-              renderItem={({ item }) => {
-                const esPropio = item.emisor_id === usuario?.id;
-                const esMozo = item.usuario?.perfil?.toLowerCase() === 'mozo';
-                const nombre = item.usuario?.nombre || 'Usuario';
+          {/* Área del Historial */}
+          <View style={styles.bodyWrapper}>
+            {cargando ? (
+              <View style={styles.centerBox}>
+                <ActivityIndicator size="large" color="#F4A261" />
+                <Text style={styles.infoText}>Cargando mensajes...</Text>
+              </View>
+            ) : mensajes.length === 0 ? (
+              <View style={styles.centerBox}>
+                <Ionicons name="chatbox-ellipses-outline" size={46} color="#F4A261" />
+                <Text style={styles.infoText}>
+                  No hay mensajes todavía. Escribí abajo para consultar al mozo.
+                </Text>
+              </View>
+            ) : (
+              <FlatList
+                {...({ ref: flatListRef } as any)}
+                data={mensajes}
+                keyExtractor={(item) => item.id}
+                contentContainerStyle={styles.listContent}
+                keyboardShouldPersistTaps="always"
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={() => desplazarAlFinal(true)}
+                onLayout={() => desplazarAlFinal(true)}
+                renderItem={({ item }) => {
+                  const esPropio = item.emisor_id === usuario?.id;
+                  const esMozo = item.usuario?.perfil?.toLowerCase() === 'mozo';
+                  const nombre = item.usuario?.nombre || 'Usuario';
 
-                return (
-                  <View
-                    style={[
-                      styles.bubble,
-                      esPropio ? styles.bubbleRight : styles.bubbleLeft,
-                      esMozo && styles.bubbleMozo,
-                    ]}
-                  >
-                    <Text style={styles.senderText}>
-                      {esPropio ? 'Vos' : `${nombre}${esMozo ? ' (Mozo)' : ''}`}
-                    </Text>
-                    <Text style={styles.messageText}>{item.mensaje}</Text>
-                    <Text style={styles.timeText}>{formatearHora(item.creado_en)}</Text>
-                  </View>
-                );
-              }}
-            />
-          )}
+                  return (
+                    <View
+                      style={[
+                        styles.bubble,
+                        esPropio ? styles.bubbleRight : styles.bubbleLeft,
+                        !esPropio && esMozo && styles.bubbleMozo,
+                      ]}
+                    >
+                      <Text style={styles.senderText}>
+                        {esPropio ? 'Vos' : `${nombre}${esMozo ? ' (Mozo)' : ''}`}
+                      </Text>
+                      <Text style={styles.messageText}>{item.mensaje}</Text>
+                      <Text style={styles.timeText}>{formatearFechaHora(item.creado_en)}</Text>
+                    </View>
+                  );
+                }}
+              />
+            )}
+          </View>
 
-          {/* Barra de entrada de texto respetando el área segura inferior del teléfono */}
-          <View
-            style={[
-              styles.inputBar,
-              { paddingBottom: Math.max(insets.bottom, 12) },
-            ]}
-          >
+          {/* Barra de entrada de texto siempre visible arriba del teclado */}
+          <View style={[styles.inputBar, { paddingBottom: paddingInferiorBarra }]}>
             <TextInput
               style={styles.textInput}
-              placeholder="Escribe tu consulta aquí..."
-              placeholderTextColor="#885A46"
+              placeholder="Escribí tu consulta aquí..."
+              placeholderTextColor="#C59D89"
               value={nuevoMensaje}
               onChangeText={setNuevoMensaje}
-              multiline
               maxLength={250}
+              returnKeyType="send"
+              blurOnSubmit={false}
+              onSubmitEditing={() => void handleEnviar()}
             />
-            <TouchableOpacity
-              style={[styles.sendButton, !nuevoMensaje.trim() && styles.sendButtonDisabled]}
-              onPress={handleEnviar}
-              disabled={!nuevoMensaje.trim()}
+            <Pressable
+              style={({ pressed }) => [
+                styles.sendButton,
+                (!nuevoMensaje.trim() || enviando) && styles.sendButtonDisabled,
+                pressed && nuevoMensaje.trim() ? styles.sendButtonPressed : null,
+              ]}
+              onPress={() => void handleEnviar()}
+              disabled={!nuevoMensaje.trim() || enviando}
             >
-              <Ionicons name="send" size={18} color="#FFF" />
-            </TouchableOpacity>
+              <Ionicons name="send" size={18} color="#FFF7ED" />
+            </Pressable>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );
-
 };
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(18, 9, 7, 0.72)',
     justifyContent: 'flex-end',
   },
-  keyboardAvoidingView: {
-    flex: 1,
-    justifyContent: 'flex-end',
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
-  container: {
-    height: '80%',
-    backgroundColor: '#1A0804',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderWidth: 1,
+  sheetContainer: {
+    width: '100%',
+    height: '85%',
+    backgroundColor: '#3A160F',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    borderWidth: 2,
     borderColor: '#D95D39',
     overflow: 'hidden',
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
   },
-  listContent: {
-    padding: 16,
-    gap: 12,
-    flexGrow: 1,
-  },
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    backgroundColor: '#120503',
-    borderTopWidth: 1,
-    borderTopColor: '#3A160F',
-    gap: 10,
+  sheetContainerKeyboard: {
+    height: '100%',
   },
   header: {
+    backgroundColor: '#5A1F15',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#D95D39',
+    paddingTop: 8,
+    paddingBottom: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+  },
+  indicatorBar: {
+    width: 44,
+    height: 5,
+    backgroundColor: 'rgba(255, 247, 237, 0.35)',
+    borderRadius: 3,
+    marginBottom: 8,
+  },
+  headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#2E0C0A',
-    borderBottomWidth: 1,
-    borderBottomColor: '#3A160F',
+    width: '100%',
   },
-  headerTitleBox: {
+  headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
   headerTitle: {
     color: '#FFF7ED',
-    fontSize: 16,
-    fontWeight: 'bold',
+    fontSize: 17,
+    fontWeight: '800',
   },
-  closeButton: {
-    padding: 4,
+  closeBtn: {
+    padding: 2,
+  },
+  bodyWrapper: {
+    flex: 1,
+    backgroundColor: '#2E0C0A',
   },
   centerBox: {
     flex: 1,
@@ -346,69 +460,89 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   infoText: {
-    color: '#C59D89',
+    color: '#FFF7ED',
     fontSize: 14,
     textAlign: 'center',
     marginTop: 10,
+    lineHeight: 20,
+  },
+  listContent: {
+    padding: 16,
+    gap: 12,
+    flexGrow: 1,
   },
   bubble: {
-    maxWidth: '80%',
+    maxWidth: '82%',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 14,
   },
   bubbleLeft: {
     alignSelf: 'flex-start',
-    backgroundColor: '#2E0C0A',
-    borderTopLeftRadius: 2,
+    backgroundColor: '#52261E',
+    borderTopLeftRadius: 3,
     borderWidth: 1,
-    borderColor: '#3A160F',
+    borderColor: '#885A46',
   },
   bubbleRight: {
     alignSelf: 'flex-end',
     backgroundColor: '#D95D39',
-    borderTopRightRadius: 2,
+    borderTopRightRadius: 3,
   },
   bubbleMozo: {
-    backgroundColor: '#1E3A2F',
-    borderColor: '#2A5D48',
+    backgroundColor: '#104F51',
+    borderColor: '#F4A261',
     borderWidth: 1,
   },
   senderText: {
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: '800',
     color: '#F4A261',
     marginBottom: 4,
   },
   messageText: {
     color: '#FFF7ED',
     fontSize: 14,
-    lineHeight: 19,
+    lineHeight: 20,
   },
   timeText: {
-    color: 'rgba(255, 247, 237, 0.65)',
+    color: '#D9F4E7',
     fontSize: 10,
-    marginTop: 4,
+    marginTop: 6,
     alignSelf: 'flex-end',
+  },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    backgroundColor: '#46120B',
+    borderTopWidth: 1.5,
+    borderTopColor: '#D95D39',
+    gap: 10,
   },
   textInput: {
     flex: 1,
-    backgroundColor: '#1A0805',
-    color: '#FFF',
-    borderRadius: 10,
+    backgroundColor: '#2E0C0A',
+    color: '#FFF7ED',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#3A160F',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    maxHeight: 90,
-    fontSize: 14,
+    borderColor: '#B86B5C',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    minHeight: 46,
+    fontSize: 15,
   },
   sendButton: {
     backgroundColor: '#D95D39',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  sendButtonPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.95 }],
   },
   sendButtonDisabled: {
     opacity: 0.4,

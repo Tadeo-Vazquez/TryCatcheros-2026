@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator, FlatList } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { useAuth } from '../lib/context/AuthContext';
@@ -10,6 +10,18 @@ import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
+import { enviarMailRegistroFinalizado } from '../services/email';
+import { notificarUsuario } from '../src/services/notifications';
+import QRScannerModal from '../components/QRScannerModal';
+
+type ClientePendiente = {
+  id: string;
+  nombre: string;
+  apellido: string;
+  email: string;
+  foto_url?: string | null;
+  estado_aprobacion: string;
+};
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -50,6 +62,149 @@ export default function HomeScreen() {
   const clienteId = esCliente ? usuario?.id : undefined;
   const [tieneMesaAsignada, setTieneMesaAsignada] = useState(false);
   const iniciales = `${usuario?.nombre?.charAt(0) || ''}${usuario?.apellido?.charAt(0) || ''}`.toUpperCase() || 'U';
+
+  const [clientesPendientes, setClientesPendientes] = useState<ClientePendiente[]>([]);
+  const [cargandoClientes, setCargandoClientes] = useState(false);
+  const [actualizandoClientes, setActualizandoClientes] = useState(false);
+  const [procesandoId, setProcesandoId] = useState<string | null>(null);
+  
+  
+  // --- INICIO LÓGICA ESCÁNER QR DE MESA (EMPLEADOS) ---
+  const [escanerMesaVisible, setEscanerMesaVisible] = useState(false);
+  
+  const procesarQRMesaEmpleado = async (data: string) => {
+    setEscanerMesaVisible(false);
+    
+    // Extraer el número de mesa del QR (formato: trycatcheros:mesa-numero:X)
+    const contenido = data.replace(/^\uFEFF/, "").trim();
+    const coincidencia = contenido.match(/^trycatcheros\s*:\s*mesa\s*-\s*numero\s*:\s*(\d+)$/i);
+    const numeroEscaneado = coincidencia?.[1]?.replace(/^0+(?=\d)/, "").trim();
+    
+    if (!numeroEscaneado) {
+      modalService.show({
+        title: 'Código inválido',
+        message: 'El código QR escaneado no corresponde a una mesa válida del local.',
+        confirmText: 'Aceptar',
+        showCancel: false,
+      });
+      return;
+    }
+    
+    void withLoading('CONSULTANDO MESA...', async () => {
+      const { data: mesaInfo, error } = await supabase
+      .from('mesas')
+      .select('numero, comensales, tipo, disponibilidad')
+      .eq('numero', Number(numeroEscaneado))
+      .maybeSingle();
+      
+      if (error || !mesaInfo) {
+        modalService.show({
+          title: 'Mesa no encontrada',
+          message: `No se encontró información para la mesa #${numeroEscaneado}.`,
+          confirmText: 'Aceptar',
+          showCancel: false,
+        });
+        return;
+      }
+      
+      // Formatear tipo de mesa para mostrar
+      const tipoFormateado = mesaInfo.tipo === 'movilidad_reducida' 
+      ? 'Movilidad reducida' 
+      : mesaInfo.tipo === 'vip' ? 'VIP' : 'Estándar';
+      
+      // Mostrar la información al empleado según el requerimiento
+      modalService.show({
+        title: `Información - Mesa #${mesaInfo.numero}`,
+        message: `Estado: ${mesaInfo.disponibilidad.toUpperCase()}\nCapacidad: ${mesaInfo.comensales} comensales\nTipo: ${tipoFormateado}`,
+        confirmText: 'Cerrar',
+        showCancel: false,
+      });
+    });
+  };
+  // --- INICIO LÓGICA DUEÑO/SUPERVISOR ---
+  const cargarClientesPendientes = useCallback(async () => {
+    const { data, error } = await supabase
+    .from('usuarios')
+    .select('id, nombre, apellido, email, foto_url, estado_aprobacion')
+    .eq('perfil', 'cliente_registrado')
+    .eq('estado_aprobacion', 'pendiente')
+    .order('apellido', { ascending: true });
+    if (!error) setClientesPendientes((data ?? []) as ClientePendiente[]);
+  }, []);
+  
+  useFocusEffect(
+    useCallback(() => {
+      if (esAdministrador) {
+        setCargandoClientes(true);
+        void cargarClientesPendientes().finally(() => setCargandoClientes(false));
+        
+        const canal = supabase
+          .channel('home_pendientes_realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'usuarios' }, () => {
+            void cargarClientesPendientes();
+          }).subscribe();
+
+        return () => { void supabase.removeChannel(canal); };
+      }
+    }, [esAdministrador, cargarClientesPendientes])
+  );
+
+  const actualizarEstadoCliente = (cliente: ClientePendiente, estado: 'aprobado' | 'rechazado') => {
+    modalService.show({
+      title: `${estado === 'aprobado' ? 'Aceptar' : 'Rechazar'} cliente`,
+      message: `¿Deseas ${estado === 'aprobado' ? 'aceptar' : 'rechazar'} a ${cliente.nombre} ${cliente.apellido}?`,
+      confirmText: estado === 'aprobado' ? 'Aceptar' : 'Rechazar',
+      cancelText: 'Cancelar',
+      onConfirm: () => {
+        void withLoading('ACTUALIZANDO...', async () => {
+          setProcesandoId(cliente.id);
+          const { error } = await supabase
+            .from('usuarios')
+            .update({ estado_aprobacion: estado })
+            .eq('id', cliente.id);
+          if (error) throw error;
+
+          if (estado === 'aprobado') {
+            void notificarUsuario(cliente.id, {
+              titulo: 'Registro aprobado',
+              mensaje: 'Tu registro fue aprobado. Ya podés ingresar a la aplicación.',
+              datos: { tipo: 'registro_aprobado' },
+            }).catch(console.warn);
+          }
+          void enviarMailRegistroFinalizado(cliente.email, `${cliente.nombre} ${cliente.apellido}`, estado).catch(console.error);
+          setClientesPendientes((actuales) => actuales.filter((c) => c.id !== cliente.id));
+        }).finally(() => setProcesandoId(null));
+      },
+    });
+  };
+
+  const renderClientePendiente = ({ item }: { item: ClientePendiente }) => {
+    const procesando = procesandoId === item.id;
+    return (
+      <View style={styles.clienteCard}>
+        {item.foto_url ? (
+          <Image source={{ uri: item.foto_url }} style={styles.fotoCli} />
+        ) : (
+          <View style={styles.fotoVaciaCli}><Ionicons name="person" size={28} color="#FFF7ED" /></View>
+        )}
+        <View style={styles.datosCli}>
+          <Text style={styles.nombreCli} numberOfLines={1}>{item.apellido}, {item.nombre}</Text>
+          <Text style={styles.emailCli} numberOfLines={1}>{item.email}</Text>
+          <View style={styles.accionesCli}>
+            <Pressable style={[styles.accionBtn, styles.btnAceptar]} onPress={() => actualizarEstadoCliente(item, 'aprobado')} disabled={procesando}>
+              <Text style={styles.accionTexto}>Aceptar</Text>
+            </Pressable>
+            <Pressable style={[styles.accionBtn, styles.btnRechazar]} onPress={() => actualizarEstadoCliente(item, 'rechazado')} disabled={procesando}>
+              <Text style={styles.accionTexto}>Rechazar</Text>
+            </Pressable>
+          </View>
+          {procesando && <ActivityIndicator color="#F4A261" style={styles.indicadorCli} />}
+        </View>
+      </View>
+    );
+  };
+
+
 
   const cargarEstadoMesa = useCallback(async () => {
     if (!clienteId) return;
@@ -140,6 +295,14 @@ export default function HomeScreen() {
             onPress: () => navigation.navigate('RegistroClienteMetre'),
             disponible: true,
           },
+          {
+            titulo: 'Consultar Mesa',
+            descripcion: 'Escaneá el QR para ver la información de la mesa',
+            icono: 'qr-code-outline',
+            color: '#E9C46A',
+            onPress: () => setEscanerMesaVisible(true),
+            disponible: true,
+          }
         ]
       : esCliente
         ? [
@@ -216,6 +379,14 @@ export default function HomeScreen() {
               onPress: () => navigation.navigate('Pedidos'),
               disponible: true,
             },
+            {
+              titulo: 'Consultar Mesa',
+              descripcion: 'Escaneá el QR para ver la información de la mesa',
+              icono: 'qr-code-outline',
+              color: '#885A46',
+              onPress: () => setEscanerMesaVisible(true),
+              disponible: true,
+            }
           ] 
       : [
           {
@@ -293,45 +464,131 @@ export default function HomeScreen() {
           <Ionicons name="chevron-forward" size={20} color="#B38A76" />
         </View>
 
-        <View style={styles.sectionHeading}>
-          <View>
-            <Text style={styles.sectionTitle}>{esAdministrador ? 'Panel de control' : 'Accesos rápidos'}</Text>
-            <Text style={styles.sectionSubtitle}>
-              {esAdministrador ? 'Todo lo importante, en un solo lugar' : 'Seleccioná una opción para comenzar'}
-            </Text>
-          </View>
-          <View style={styles.statusDot} />
-        </View>
+        {esAdministrador ? (
+          /* --- NUEVA VISTA EXCLUSIVA DUEÑO/SUPERVISOR --- */
+          <View style={styles.adminMainContainer}>
+            {/* Botones estilo Cuenta DNI */}
+            <View style={styles.shortcutGrid}>
+              <View style={styles.shortcutItem}>
+                <Pressable 
+                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
+                  onPress={() => navigation.navigate('GestionMesas')}
+                >
+                  <Ionicons name="grid-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Gestión de{'\n'}Mesas</Text>
+              </View>
 
-        <View style={styles.actionsGrid}>
-          {acciones.map((accion) => (
-            <Pressable
-              key={accion.titulo}
-              onPress={accion.onPress}
-              disabled={!accion.disponible}
-              style={({ pressed }) => [
-                styles.actionCard,
-                !accion.disponible && styles.actionDisabled,
-                pressed && styles.actionPressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={accion.titulo}
-            >
-              <View style={[styles.actionIcon, { backgroundColor: `${accion.color}22` }]}>
-                <Ionicons name={accion.icono} size={25} color={accion.color} />
+              <View style={styles.shortcutItem}>
+                <Pressable 
+                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
+                  onPress={() => setEscanerMesaVisible(true)}
+                >
+                  <Ionicons name="qr-code-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Escanear{'\n'}Mesa</Text>
               </View>
-              <View style={styles.actionCopy}>
-                <Text style={styles.actionTitle}>{accion.titulo}</Text>
-                <Text style={styles.actionDescription}>{accion.descripcion}</Text>
+
+          
+
+              <View style={styles.shortcutItem}>
+                <Pressable 
+                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
+                  onPress={() => navigation.navigate('AltaEmpleados')}
+                >
+                  <Ionicons name="person-add-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Alta de{'\n'}Empleados</Text>
               </View>
-              <Ionicons
-                name={accion.disponible ? 'arrow-forward-circle-outline' : 'lock-closed-outline'}
-                size={22}
-                color={accion.disponible ? '#F4A261' : '#B38A76'}
-              />
-            </Pressable>
-          ))}
-        </View>
+
+              <View style={styles.shortcutItem}>
+                <Pressable 
+                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
+                  onPress={() => navigation.navigate('GestionClientes')}
+                >
+                  <Ionicons name="people-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Aceptados y{'\n'}Rechazados</Text>
+              </View>
+            </View>
+
+            {/* Listado de Clientes Pendientes */}
+            <View style={styles.pendingListWrapper}>
+              <View style={styles.pendingHeaderRow}>
+                <View style={styles.pendingTitleGroup}>
+                  <Text style={styles.pendingSectionTitle}>Clientes Pendientes</Text>
+                  <View style={styles.badgeCount}>
+                    <Text style={styles.badgeCountText}>{clientesPendientes.length}</Text>
+                  </View>
+                </View>
+                <Pressable onPress={() => { setActualizandoClientes(true); void cargarClientesPendientes().finally(() => setActualizandoClientes(false)); }}>
+                  <Ionicons name="reload" size={20} color={actualizandoClientes ? '#B38A76' : '#FFF7ED'} />
+                </Pressable>
+              </View>
+              
+              {cargandoClientes ? (
+                <View style={styles.centerEmpty}>
+                  <ActivityIndicator size="large" color="#F4A261" />
+                </View>
+              ) : (
+                <FlatList
+                  data={clientesPendientes}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderClientePendiente}
+                  scrollEnabled={false} // Evita el warning de "VirtualizedLists should never be nested" ya que estás dentro de un ScrollView
+                  contentContainerStyle={clientesPendientes.length ? styles.pendingListContent : styles.centerEmpty}
+                  ListEmptyComponent={
+                    <View style={styles.centerEmpty}>
+                      <Ionicons name="checkmark-done-circle-outline" size={44} color="#F4A261" />
+                      <Text style={styles.emptyPendingText}>No hay clientes pendientes de aprobación en este momento.</Text>
+                    </View>
+                  }
+                />
+              )}
+            </View>
+          </View>
+        ) : (
+          /* --- VISTA ORIGINAL PARA LOS DEMÁS ROLES --- */
+          <>
+            <View style={styles.sectionHeading}>
+              <View>
+                <Text style={styles.sectionTitle}>Accesos rápidos</Text>
+                <Text style={styles.sectionSubtitle}>Seleccioná una opción para comenzar</Text>
+              </View>
+              <View style={styles.statusDot} />
+            </View>
+
+            <View style={styles.actionsGrid}>
+              {acciones.map((accion) => (
+                <Pressable
+                  key={accion.titulo}
+                  onPress={accion.onPress}
+                  disabled={!accion.disponible}
+                  style={({ pressed }) => [
+                    styles.actionCard,
+                    !accion.disponible && styles.actionDisabled,
+                    pressed && styles.actionPressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={accion.titulo}
+                >
+                  <View style={[styles.actionIcon, { backgroundColor: `${accion.color}22` }]}>
+                    <Ionicons name={accion.icono} size={25} color={accion.color} />
+                  </View>
+                  <View style={styles.actionCopy}>
+                    <Text style={styles.actionTitle}>{accion.titulo}</Text>
+                    <Text style={styles.actionDescription}>{accion.descripcion}</Text>
+                  </View>
+                  <Ionicons
+                    name={accion.disponible ? 'arrow-forward-circle-outline' : 'lock-closed-outline'}
+                    size={22}
+                    color={accion.disponible ? '#F4A261' : '#B38A76'}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
 
         <View style={styles.infoCard}>
           <Ionicons name="sparkles-outline" size={22} color="#F4A261" />
@@ -347,6 +604,16 @@ export default function HomeScreen() {
 
         <Text style={styles.version}>Sesión activa · TFI 2026</Text>
       </ScrollView>
+
+      {/* Modal para el escáner de QR de mesa del personal */}
+      {(esAdministrador || esMetre || esMozo) && (
+        <QRScannerModal 
+          visible={escanerMesaVisible} 
+          onClose={() => setEscanerMesaVisible(false)} 
+          onScan={procesarQRMesaEmpleado} 
+        />
+      )}
+
     </LinearGradient>
   );
 }
@@ -383,4 +650,32 @@ const styles = StyleSheet.create({
   infoTitle: { color: '#FFF7ED', fontSize: 14, fontWeight: '800' },
   infoText: { color: '#D9F4E7', fontSize: 12, lineHeight: 17, marginTop: 3 },
   version: { color: 'rgba(255,247,237,0.58)', fontSize: 11, marginTop: 27, textAlign: 'center' },
+  /* --- ESTILOS EXCLUSIVOS DUEÑO/SUPERVISOR --- */
+  adminMainContainer: { flex: 1, marginTop: 24 },
+  shortcutGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24, paddingHorizontal: 4 },
+  shortcutItem: { alignItems: 'center', width: 75 },
+  shortcutSquare: { width: 62, height: 62, borderRadius: 16, backgroundColor: 'rgba(26, 8, 5, 0.78)', borderWidth: 1.5, borderColor: 'rgba(244, 162, 97, 0.45)', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4, marginBottom: 8 },
+  shortcutSquarePressed: { opacity: 0.8, transform: [{ scale: 0.94 }] },
+  shortcutLabel: { color: '#FFF7ED', fontSize: 11, fontWeight: '700', textAlign: 'center', lineHeight: 14 },
+  pendingListWrapper: { flex: 1, backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderWidth: 1, borderRadius: 20, padding: 16, minHeight: 250 },
+  pendingHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.12)' },
+  pendingTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pendingSectionTitle: { color: '#FFF7ED', fontSize: 16, fontWeight: '800' },
+  badgeCount: { backgroundColor: '#D95D39', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  badgeCountText: { color: '#FFF7ED', fontSize: 12, fontWeight: '800' },
+  centerEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 150 },
+  emptyPendingText: { color: '#D9F4E7', fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  pendingListContent: { gap: 10, paddingBottom: 8 },
+  clienteCard: { backgroundColor: 'rgba(255, 255, 255, 0.08)', borderColor: 'rgba(255, 255, 255, 0.15)', borderRadius: 14, borderWidth: 1, flexDirection: 'row', padding: 12, alignItems: 'center' },
+  fotoCli: { borderRadius: 10, height: 74, width: 64 },
+  fotoVaciaCli: { alignItems: 'center', backgroundColor: 'rgba(18, 5, 3, 0.5)', borderRadius: 10, height: 74, justifyContent: 'center', width: 64 },
+  datosCli: { flex: 1, justifyContent: 'center', paddingLeft: 12 },
+  nombreCli: { color: '#FFF7ED', fontSize: 15, fontWeight: '800' },
+  emailCli: { color: '#D9F4E7', fontSize: 11, marginTop: 2 },
+  accionesCli: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  accionBtn: { flex: 1, alignItems: 'center', borderRadius: 8, minHeight: 32, justifyContent: 'center' },
+  btnAceptar: { backgroundColor: '#3B8F58' },
+  btnRechazar: { backgroundColor: '#A9473B' },
+  accionTexto: { color: '#FFF7ED', fontSize: 11, fontWeight: '700' },
+  indicadorCli: { position: 'absolute', right: 4, top: 4 },
 });
