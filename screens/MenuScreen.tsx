@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, Modal, Pressable, ScrollView } from 'react-native';
+import { ActivityIndicator, View, Text, FlatList, StyleSheet, TouchableOpacity, Modal, Pressable, ScrollView } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ProductoCard } from '../components/ProductoCard';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,14 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/context/AuthContext';
 import type { AppStackParamList } from '../navigation/types';
 import { notificarPerfiles } from '../src/services/notifications';
+import { modalService } from '../services/modal';
+
+const mostrarAviso = (titulo: string, mensaje: string) => modalService.show({
+  title: titulo,
+  message: mensaje,
+  confirmText: 'Aceptar',
+  showCancel: false,
+});
 
 type Categoria = 'Comidas' | 'Bebidas' | 'Postres';
 
@@ -112,7 +120,7 @@ export const MenuScreen = ({ route }: any) => {
         .maybeSingle();
       if (!activo) return;
       if (errorMesa || !mesa) {
-        Alert.alert('Mesa no disponible', 'No pudimos identificar esta mesa. Volvé a escanear su QR.');
+        mostrarAviso('Mesa no disponible', 'No pudimos identificar esta mesa. Volvé a escanear su QR.');
         return;
       }
       setComensales(mesa.comensales);
@@ -125,7 +133,7 @@ export const MenuScreen = ({ route }: any) => {
         .eq('pedido_id', editarPedidoId);
       if (error) {
         setCargandoPedidoOriginal(false);
-        Alert.alert('No se pudo cargar el pedido', 'Intentá abrir nuevamente la opción de modificar.');
+        mostrarAviso('No se pudo cargar el pedido', 'Intentá abrir nuevamente la opción de modificar.');
         return;
       }
       if (activo) {
@@ -169,6 +177,24 @@ export const MenuScreen = ({ route }: any) => {
       const { data: mesa, error: errorMesa } = await supabase
         .from('mesas').select('id').eq('numero', Number(numeroMesa)).single();
       if (errorMesa) throw errorMesa;
+      const { data: estadia, error: errorEstadia } = await supabase
+        .from('lista_espera')
+        .select('id')
+        .eq('cliente_id', usuario.id)
+        .eq('mesa_id', mesa.id)
+        .eq('estado', 'asignado')
+        .maybeSingle();
+      if (errorEstadia) throw errorEstadia;
+      if (!estadia) throw new Error('No encontramos una estadía activa para esta mesa.');
+      const { data: cuentaEnCurso, error: errorCuenta } = await supabase
+        .from('pedidos')
+        .select('id')
+        .eq('lista_espera_id', estadia.id)
+        .in('estado', ['cuenta_solicitada', 'cuenta_entregada', 'pago_pendiente_confirmacion', 'pagado'])
+        .limit(1)
+        .maybeSingle();
+      if (errorCuenta) throw errorCuenta;
+      if (cuentaEnCurso) throw new Error('La cuenta está en proceso. Esperá a que termine el cobro para pedir nuevamente.');
 
       const filasItems = productos
         .filter((producto) => (cantidades[producto.id] ?? 0) > 0)
@@ -194,6 +220,7 @@ export const MenuScreen = ({ route }: any) => {
         const { data: pedido, error: pedidoError } = await supabase.from('pedidos').insert({
           mesa_id: mesa.id,
           cliente_id: usuario.id,
+          lista_espera_id: estadia.id,
           estado: 'solicitado',
           subtotal,
           total_final: subtotal,
@@ -218,7 +245,10 @@ export const MenuScreen = ({ route }: any) => {
       navigation.replace('Pedidos', { pedidoId: pedidoId ?? undefined });
     } catch (error) {
       console.error('Error enviando pedido:', error);
-      Alert.alert('No se pudo enviar', 'El pedido no se guardó. Revisá la conexión e intentá nuevamente.');
+      const detalle = error && typeof error === 'object' && 'message' in error
+        ? String(error.message)
+        : 'Revisá la conexión e intentá nuevamente.';
+      mostrarAviso('No se pudo enviar', `El pedido no se guardó. ${detalle}`);
     } finally {
       setEnviando(false);
     }

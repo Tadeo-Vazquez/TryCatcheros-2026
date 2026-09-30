@@ -1,12 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   // RefreshControl,
   StyleSheet,
   Text,
@@ -15,14 +15,18 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import QRCode from 'react-native-qrcode-svg';
 
 import { useAuth } from '../lib/context/AuthContext';
 import { ChatMozoModal } from '../components/ChatMozoModal';
+import QRScannerModal from '../components/QRScannerModal';
 import { supabase } from '../lib/supabase';
 import type { AppStackParamList } from '../navigation/types';
 import { notificarPerfiles, notificarUsuario } from '../src/services/notifications';
+import { modalService } from '../services/modal';
 
 type Pedido = {
   id: string;
@@ -34,6 +38,10 @@ type Pedido = {
   created_at: string;
   mesa?: { numero: number } | null;
   items_pedido?: ItemPedido[];
+  lista_espera_id: string | null;
+  descuento_jugado: boolean;
+  descuento_porcentaje: number;
+  propina_porcentaje: number;
 };
 
 type ItemPedido = {
@@ -44,6 +52,32 @@ type ItemPedido = {
   estado: string
   producto?: { nombre: string } | null;
 };
+
+type EstadíaActual = { id: string; mesa_id: string; creado_en: string };
+
+type RespuestasEncuesta = {
+  general: number;
+  comida: number;
+  atencion: number;
+  ambiente: number;
+  recomendacion: number;
+};
+
+const porcentajesPropina = [
+  { porcentaje: 20, etiqueta: 'Excelente' },
+  { porcentaje: 15, etiqueta: 'Muy bueno' },
+  { porcentaje: 10, etiqueta: 'Bueno' },
+  { porcentaje: 5, etiqueta: 'Regular' },
+  { porcentaje: 0, etiqueta: 'Malo' },
+];
+const perfilesDeCierre = ['dueño', 'dueno', 'supervisor'];
+
+const modalInformativo = (title: string, message: string) => modalService.show({
+  title,
+  message,
+  confirmText: 'Aceptar',
+  showCancel: false,
+});
 
 const formatearPrecio = (importe: number | string) =>
   new Intl.NumberFormat('es-AR', {
@@ -57,17 +91,23 @@ const etiquetaEstado: Record<string, string> = {
   en_preparacion: 'En preparación',
   listo_para_entregar: 'Listo para entregar',
   entregado: 'Entregado en mesa',
-  recibido:'Consumiendo'
+  recibido: 'Consumiendo',
+  cuenta_solicitada: 'Cuenta solicitada',
+  cuenta_entregada: 'Cuenta entregada · esperando pago',
+  pago_pendiente_confirmacion: 'Esperando confirmación de recepción del pago',
+  pagado: 'Pagado',
   // listo: 'Listo para servir',
 };
 
 export default function PedidosScreen() {
   const { usuario } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+  const route = useRoute<RouteProp<AppStackParamList, 'Pedidos'>>();
   const perfil = usuario?.perfil?.trim().toLowerCase() ?? '';
   const esMozo = perfil === 'mozo';
   const sectorPersonal = perfil === 'cantinero' ? 'bar' : perfil === 'cocinero' ? 'cocina' : null;
   const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
+  const esHistorialCliente = esCliente && route.params?.modoHistorial === true;
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [cargando, setCargando] = useState(true);
   // const [actualizando, setActualizando] = useState(false);
@@ -76,6 +116,64 @@ export default function PedidosScreen() {
   const [motivoModificacion, setMotivoModificacion] = useState('');
   const [modalRechazoVisible, setModalRechazoVisible] = useState(false);
   const [mesaChat, setMesaChat] = useState<number | null>(null);
+  const [idEstadia, setIdEstadia] = useState<string | null>(null);
+  const [encuestaRespondida, setEncuestaRespondida] = useState(false);
+  const [encuestaVisible, setEncuestaVisible] = useState(false);
+  const [comentarioEncuesta, setComentarioEncuesta] = useState('');
+  const [enviandoEncuesta, setEnviandoEncuesta] = useState(false);
+  const [estadiaActual, setEstadiaActual] = useState<EstadíaActual | null>(null);
+  const [cuentaVisible, setCuentaVisible] = useState(false);
+  const [escaneandoPropina, setEscaneandoPropina] = useState(false);
+  const [porcentajePropina, setPorcentajePropina] = useState<number | null>(null);
+  const [pedidosCuenta, setPedidosCuenta] = useState<Pedido[]>([]);
+  const [cargandoCuenta, setCargandoCuenta] = useState(false);
+  const [respuestasEncuesta, setRespuestasEncuesta] = useState<RespuestasEncuesta>({
+    general: 0, comida: 0, atencion: 0, ambiente: 0, recomendacion: -1,
+  });
+
+  const cargarEncuestaEstadia = useCallback(async () => {
+    if (!usuario?.id || !esCliente) {
+      setIdEstadia(null);
+      setEncuestaRespondida(false);
+      return;
+    }
+
+    const { data: estadia, error: errorEstadia } = await supabase
+      .from('lista_espera')
+      .select('id, mesa_id, creado_en')
+      .eq('cliente_id', usuario.id)
+      .eq('estado', 'asignado')
+      .order('creado_en', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (errorEstadia) {
+      console.error('Error consultando la estadía de la encuesta:', errorEstadia);
+      setEstadiaActual(null);
+      setIdEstadia(null);
+      return;
+    }
+
+    const estadiaActiva = (estadia ?? null) as EstadíaActual | null;
+    setEstadiaActual(estadiaActiva);
+    const estadiaId = estadiaActiva?.id ?? null;
+    setIdEstadia(estadiaId);
+    if (!estadiaId) {
+      setEncuestaRespondida(false);
+      return;
+    }
+
+    const { data: respuesta, error: errorEncuesta } = await supabase.rpc('encuesta_respondida', {
+      p_lista_espera_id: estadiaId,
+    });
+
+    if (errorEncuesta) {
+      console.error('Error consultando la encuesta de la estadía:', errorEncuesta);
+      setEncuestaRespondida(false);
+      return;
+    }
+    setEncuestaRespondida(Boolean(respuesta));
+  }, [esCliente, usuario]);
 
   const cargarPedidos = useCallback(async () => {
     if (!usuario?.id) {
@@ -86,12 +184,23 @@ export default function PedidosScreen() {
 
     let consulta = supabase
       .from('pedidos')
-      .select('id, mesa_id, cliente_id, estado, subtotal, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))')
+      .select('id, mesa_id, cliente_id, lista_espera_id, estado, subtotal, descuento_jugado, descuento_porcentaje, propina_porcentaje, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))')
       .order('created_at', { ascending: false });
 
-    if (esCliente) consulta = consulta.eq('cliente_id', usuario.id);
+    if (esCliente) {
+      consulta = consulta.eq('cliente_id', usuario.id);
+      consulta = esHistorialCliente
+        ? consulta.eq('estado', 'pagado')
+        : consulta.neq('estado', 'pagado');
+    }
     // NUEVO: El mozo ahora busca tanto los solicitados como los que ya salieron de cocina
-    else if (esMozo) consulta = consulta.in('estado', ['solicitado', 'listo_para_entregar']);
+    else if (esMozo) consulta = consulta.in('estado', [
+      'solicitado',
+      'listo_para_entregar',
+      'cuenta_solicitada',
+      'cuenta_entregada',
+      'pago_pendiente_confirmacion',
+    ]);
     else if (sectorPersonal) consulta = consulta.eq('estado', 'confirmado');
     else {
       setPedidos([]);
@@ -99,10 +208,10 @@ export default function PedidosScreen() {
       return;
     }
 
-    const { data, error } = await consulta.limit(esCliente ? 10 : 50);
+    const { data, error } = await consulta.limit(50);
     if (error) {
       console.error('Error consultando pedidos:', error);
-      Alert.alert('No se pudieron cargar los pedidos', 'Revisá la conexión e intentá actualizar.');
+      modalInformativo('No se pudieron cargar los pedidos', 'Revisá la conexión e intentá actualizar.');
     } else {
       const cargados = (data ?? []) as unknown as Pedido[];
       setPedidos(sectorPersonal
@@ -112,9 +221,47 @@ export default function PedidosScreen() {
           )
         : cargados);
     }
+    if (esCliente) void cargarEncuestaEstadia();
     setCargando(false);
     // setActualizando(false);
-  }, [esCliente, esMozo, sectorPersonal, usuario]);
+  }, [cargarEncuestaEstadia, esCliente, esHistorialCliente, esMozo, sectorPersonal, usuario]);
+
+  const pedidosVisibles = useMemo(() => {
+    if (!esMozo) return pedidos;
+
+    const estadosDeCuenta = new Set([
+      'cuenta_solicitada',
+      'cuenta_entregada',
+      'pago_pendiente_confirmacion',
+    ]);
+    const agrupados = new Map<string, Pedido>();
+    const individuales: Pedido[] = [];
+
+    pedidos.forEach((pedido) => {
+      if (!pedido.lista_espera_id || !estadosDeCuenta.has(pedido.estado)) {
+        individuales.push(pedido);
+        return;
+      }
+
+      const clave = `${pedido.lista_espera_id}:${pedido.estado}`;
+      const anterior = agrupados.get(clave);
+      if (!anterior) {
+        agrupados.set(clave, pedido);
+        return;
+      }
+
+      agrupados.set(clave, {
+        ...anterior,
+        subtotal: Number(anterior.subtotal) + Number(pedido.subtotal),
+        total_final: Number(anterior.total_final) + Number(pedido.total_final),
+        descuento_jugado: anterior.descuento_jugado || pedido.descuento_jugado,
+        items_pedido: [...(anterior.items_pedido ?? []), ...(pedido.items_pedido ?? [])],
+      });
+    });
+
+    return [...individuales, ...agrupados.values()]
+      .sort((pedidoA, pedidoB) => pedidoB.created_at.localeCompare(pedidoA.created_at));
+  }, [esMozo, pedidos]);
 
 
 
@@ -146,16 +293,15 @@ export default function PedidosScreen() {
     if (pedidoEnProceso) return false;
     setPedidoEnProceso(pedido.id);
     try {
-      const { data, error } = await supabase
+      let actualizacion = supabase
         .from('pedidos')
         .update({ estado: nuevoEstado })
-        .eq('id', pedido.id)
-        // .eq('estado', 'solicitado')
-        .select('id')
-        .maybeSingle();
+        .eq('id', pedido.id);
+      if (pedido.estado) actualizacion = actualizacion.eq('estado', pedido.estado);
+      const { data, error } = await actualizacion.select('id').maybeSingle();
       if (error) throw error;
       if (!data) {
-        Alert.alert('Pedido actualizado', 'Otra persona ya respondió este pedido. Actualizamos la lista.');
+        modalInformativo('Pedido actualizado', 'Otra persona ya respondió este pedido. Actualizamos la lista.');
         await cargarPedidos();
         return false;
       }
@@ -187,24 +333,39 @@ export default function PedidosScreen() {
           ...(sectores.has('cocina') ? ['cocinero'] : []),
           ...(sectores.has('bar') ? ['cantinero'] : []),
         ];
-        if (perfiles.length) {
+        if (nuevoEstado === 'confirmado' && perfiles.length) {
           void notificarPerfiles(perfiles, {
             titulo: `Pedido confirmado · Mesa ${pedido.mesa?.numero ?? ''}`,
             mensaje: 'Hay productos nuevos para preparar en tu sector.',
             datos: { tipo: 'pedido_confirmado', pedido_id: pedido.id },
           }).catch((error: unknown) => console.warn('No se pudo notificar a los sectores:', error));
         }
-        void notificarUsuario(pedido.cliente_id, {
-          titulo: `Pedido confirmado · Mesa ${pedido.mesa?.numero ?? ''}`,
-          mensaje: 'El mozo confirmó tu pedido. Ya podés consultar su estado y acceder a los juegos.',
-          datos: { tipo: 'pedido_confirmado', pedido_id: pedido.id },
-        }).catch((error: unknown) => console.warn('No se pudo notificar al cliente:', error));
+
+        const avisos: Partial<Record<typeof nuevoEstado, { destinatario: 'cliente' | 'mozo'; titulo: string; mensaje: string }>> = {
+          confirmado: { destinatario: 'cliente', titulo: 'Pedido confirmado', mensaje: 'El mozo confirmó tu pedido.' },
+          entregado: { destinatario: 'cliente', titulo: 'Pedido entregado', mensaje: 'El mozo entregó tu pedido en la mesa.' },
+          recibido: { destinatario: 'mozo', titulo: 'Pedido recibido', mensaje: `El cliente confirmó la recepción en la mesa ${pedido.mesa?.numero ?? ''}.` },
+        };
+        const aviso = avisos[nuevoEstado];
+        if (aviso?.destinatario === 'mozo') {
+          void notificarPerfiles(['mozo'], {
+            titulo: `${aviso.titulo} · Mesa ${pedido.mesa?.numero ?? ''}`,
+            mensaje: aviso.mensaje,
+            datos: { tipo: nuevoEstado, pedido_id: pedido.id },
+          }).catch((error: unknown) => console.warn('No se pudo notificar al mozo:', error));
+        } else if (aviso) {
+          void notificarUsuario(pedido.cliente_id, {
+            titulo: `${aviso.titulo} · Mesa ${pedido.mesa?.numero ?? ''}`,
+            mensaje: aviso.mensaje,
+            datos: { tipo: nuevoEstado, pedido_id: pedido.id },
+          }).catch((error: unknown) => console.warn('No se pudo notificar al cliente:', error));
+        }
       }
       await cargarPedidos();
       return true;
     } catch (error) {
       console.error('Error actualizando pedido:', error);
-      Alert.alert('No se pudo enviar la modificación', 'El pedido no se rechazó. Revisá la conexión e intentá nuevamente.');
+      modalInformativo('No se pudo actualizar el pedido', 'El estado no cambió. Revisá la conexión e intentá nuevamente.');
       return false;
     } finally {
       setPedidoEnProceso(null);
@@ -253,7 +414,7 @@ export default function PedidosScreen() {
 
   const confirmarSolicitudModificacion = async () => {
     if (!pedidoParaRechazar || !motivoModificacion.trim()) {
-      Alert.alert('Falta el detalle', 'Indicá qué debe modificar el cliente antes de enviar la solicitud.');
+      modalInformativo('Falta el detalle', 'Indicá qué debe modificar el cliente antes de enviar la solicitud.');
       return;
     }
     const enviado = await cambiarEstado(pedidoParaRechazar, 'rechazado', motivoModificacion);
@@ -264,10 +425,203 @@ export default function PedidosScreen() {
     }
   };
 
+  const abrirCuenta = async () => {
+    if (!estadiaActual || !usuario?.id) {
+      modalInformativo('No hay una estadía activa', 'Volvé a vincularte con la mesa antes de solicitar la cuenta.');
+      return;
+    }
+    setCargandoCuenta(true);
+    setPorcentajePropina(null);
+    setCuentaVisible(true);
+    const { data, error } = await supabase
+      .from('pedidos')
+      .select('id, mesa_id, cliente_id, lista_espera_id, estado, subtotal, descuento_jugado, descuento_porcentaje, propina_porcentaje, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))')
+      .eq('lista_espera_id', estadiaActual.id)
+      .eq('estado', 'recibido')
+      .order('created_at', { ascending: true });
+    setCargandoCuenta(false);
+    if (error) {
+      console.error('Error cargando el detalle de la cuenta:', error);
+      setCuentaVisible(false);
+      modalInformativo('No se pudo preparar la cuenta', 'Revisá la conexión e intentá nuevamente.');
+      return;
+    }
+    setPedidosCuenta((data ?? []) as unknown as Pedido[]);
+    if (!data?.length) {
+      setCuentaVisible(false);
+      modalInformativo('No hay pedidos para cobrar', 'La cuenta se habilita cuando todos los pedidos de la estadía fueron recibidos.');
+    }
+  };
+
+  const procesarQrPropina = (contenido: string) => {
+    setEscaneandoPropina(false);
+    const coincidencia = contenido.trim().toLowerCase().match(/^trycatcheros:propina:(0|5|10|15|20)$/);
+    const porcentaje = coincidencia ? Number(coincidencia[1]) : null;
+    if (porcentaje === null) {
+      modalInformativo('Código QR no válido', 'Escaneá uno de los códigos QR oficiales de propina.');
+      return;
+    }
+    setPorcentajePropina(porcentaje);
+  };
+
+  const solicitarCuenta = async () => {
+    if (!usuario?.id || !estadiaActual || porcentajePropina === null || !pedidosCuenta.length || pedidoEnProceso) return;
+    setPedidoEnProceso(pedidosCuenta[0].id);
+    try {
+      const { data, error } = await supabase.rpc('solicitar_cuenta_estadia', {
+        p_lista_espera_id: estadiaActual.id,
+        p_cliente_id: usuario.id,
+        p_propina_porcentaje: porcentajePropina,
+      });
+      if (error) throw error;
+      setCuentaVisible(false);
+      void notificarPerfiles(['mozo'], {
+        titulo: `Solicitan la cuenta · Mesa ${pedidosCuenta[0].mesa?.numero ?? ''}`,
+        mensaje: `El cliente solicitó la cuenta para ${Number(data)} pedidos.`,
+        datos: { tipo: 'cuenta_solicitada', pedido_id: pedidosCuenta[0].id, lista_espera_id: estadiaActual.id },
+      }).catch((notificationError: unknown) => console.warn('No se pudo notificar al mozo:', notificationError));
+      await cargarPedidos();
+      modalInformativo('Solicitud enviada', 'El mozo recibió el aviso para acercar la cuenta.');
+    } catch (error) {
+      console.error('No se pudo solicitar la cuenta:', error);
+      modalInformativo('No se pudo solicitar la cuenta', 'Revisá la conexión y que todos los pedidos estén recibidos.');
+    } finally {
+      setPedidoEnProceso(null);
+    }
+  };
+
+  const entregarCuenta = async (pedido: Pedido) => {
+    if (!pedido.lista_espera_id || pedidoEnProceso) return;
+    setPedidoEnProceso(pedido.id);
+    try {
+      const { error } = await supabase.rpc('entregar_cuenta_estadia', {
+        p_lista_espera_id: pedido.lista_espera_id,
+        p_mozo_id: usuario?.id,
+      });
+      if (error) throw error;
+      void notificarUsuario(pedido.cliente_id, {
+        titulo: `Cuenta entregada · Mesa ${pedido.mesa?.numero ?? ''}`,
+        mensaje: 'Ya podés confirmar el pago desde Mis pedidos.',
+        datos: { tipo: 'cuenta_entregada', lista_espera_id: pedido.lista_espera_id },
+      }).catch((notificationError: unknown) => console.warn('No se pudo notificar al cliente:', notificationError));
+      await cargarPedidos();
+    } catch (error) {
+      console.error('No se pudo entregar la cuenta:', error);
+      modalInformativo('No se pudo entregar la cuenta', 'Actualizá los pedidos e intentá nuevamente.');
+    } finally {
+      setPedidoEnProceso(null);
+    }
+  };
+
+  const informarPago = async (pedido: Pedido) => {
+    if (!pedido.lista_espera_id || !usuario?.id || pedidoEnProceso) return;
+    setPedidoEnProceso(pedido.id);
+    try {
+      const { error } = await supabase.rpc('cliente_informa_pago_estadia', {
+        p_lista_espera_id: pedido.lista_espera_id,
+        p_cliente_id: usuario.id,
+      });
+      if (error) throw error;
+      void notificarPerfiles(['mozo', ...perfilesDeCierre], {
+        titulo: `Pago informado · Mesa ${pedido.mesa?.numero ?? ''}`,
+        mensaje: 'El cliente informó que pagó. Confirmá la recepción del pago.',
+        datos: { tipo: 'pago_pendiente_confirmacion', lista_espera_id: pedido.lista_espera_id },
+      }).catch((notificationError: unknown) => console.warn('No se pudo notificar el pago:', notificationError));
+      await cargarPedidos();
+      modalInformativo(
+        'Pago informado',
+        'Pagaste tus pedidos. Cuando el mozo confirme la recepción, podrás verlos en tu historial.',
+      );
+    } catch (error) {
+      console.error('No se pudo informar el pago:', error);
+      modalInformativo('No se pudo informar el pago', 'Actualizá el pedido e intentá nuevamente.');
+    } finally {
+      setPedidoEnProceso(null);
+    }
+  };
+
+  const confirmarInformarPago = (pedido: Pedido) => {
+    modalService.show({
+      title: 'Confirmar pago',
+      message: '¿Confirmás que ya pagaste el total de la cuenta?',
+      confirmText: 'Sí, ya pagué',
+      cancelText: 'Volver',
+      onConfirm: () => void informarPago(pedido),
+    });
+  };
+
+  const confirmarPago = async (pedido: Pedido) => {
+    if (!pedido.lista_espera_id || !usuario?.id || pedidoEnProceso) return;
+    setPedidoEnProceso(pedido.id);
+    try {
+      const { error } = await supabase.rpc('confirmar_pago_y_liberar_estadia', {
+        p_lista_espera_id: pedido.lista_espera_id,
+        p_mozo_id: usuario.id,
+      });
+      if (error) throw error;
+      void Promise.all([
+        notificarUsuario(pedido.cliente_id, {
+          titulo: `Pago confirmado · Mesa ${pedido.mesa?.numero ?? ''}`,
+          mensaje: 'El mozo confirmó la recepción del pago. La mesa quedó liberada.',
+          datos: { tipo: 'pagado', lista_espera_id: pedido.lista_espera_id },
+        }),
+        notificarPerfiles(perfilesDeCierre, {
+          titulo: `Pago confirmado · Mesa ${pedido.mesa?.numero ?? ''}`,
+          mensaje: 'El mozo confirmó el pago y la mesa quedó liberada.',
+          datos: { tipo: 'pagado', lista_espera_id: pedido.lista_espera_id },
+        }),
+      ]).catch((notificationError: unknown) => console.warn('No se pudo notificar la confirmación:', notificationError));
+      await cargarPedidos();
+    } catch (error) {
+      console.error('No se pudo confirmar el pago:', error);
+      modalInformativo('No se pudo confirmar el pago', 'La mesa no se liberó. Revisá el pedido e intentá nuevamente.');
+    } finally {
+      setPedidoEnProceso(null);
+    }
+  };
+
+  const enviarEncuesta = async () => {
+    if (!usuario?.id || !idEstadia || enviandoEncuesta) return;
+    if ([respuestasEncuesta.general, respuestasEncuesta.comida, respuestasEncuesta.atencion, respuestasEncuesta.ambiente].some((valor) => valor < 1) || respuestasEncuesta.recomendacion < 0) {
+      modalInformativo('Encuesta incompleta', 'Respondé todas las preguntas antes de enviarla.');
+      return;
+    }
+    setEnviandoEncuesta(true);
+    try {
+      const { data: guardada, error } = await supabase.rpc('responder_encuesta', {
+        p_cliente_id: usuario.id,
+        p_lista_espera_id: idEstadia,
+        p_calificacion: respuestasEncuesta.general,
+        p_calificacion_comida: respuestasEncuesta.comida,
+        p_calificacion_atencion: respuestasEncuesta.atencion,
+        p_calificacion_ambiente: respuestasEncuesta.ambiente,
+        p_recomendacion: respuestasEncuesta.recomendacion,
+        p_comentario: comentarioEncuesta.trim() || null,
+      });
+      if (error) throw error;
+      if (!guardada) {
+        setEncuestaRespondida(true);
+        setEncuestaVisible(false);
+        modalInformativo('Encuesta completada', 'Ya enviaste una respuesta durante esta visita.');
+        return;
+      }
+      setEncuestaRespondida(true);
+      setEncuestaVisible(false);
+      setRespuestasEncuesta({ general: 0, comida: 0, atencion: 0, ambiente: 0, recomendacion: -1 });
+      setComentarioEncuesta('');
+      modalInformativo('¡Gracias!', 'Tu respuesta quedó registrada para esta visita.');
+    } catch (error) {
+      console.error('No se pudo guardar la encuesta:', error);
+      modalInformativo('No se pudo enviar', 'Revisá la conexión e intentá nuevamente.');
+    } finally {
+      setEnviandoEncuesta(false);
+    }
+  };
+
   const editarPedido = async (pedido: Pedido) => {
     const { data: mesa, error } = await supabase.from('mesas').select('numero').eq('id', pedido.mesa_id).single();
     if (error) {
-      Alert.alert('No se pudo abrir el pedido', 'No encontramos la mesa asociada.');
+      modalInformativo('No se pudo abrir el pedido', 'No encontramos la mesa asociada.');
       return;
     }
     navigation.navigate('Menu', { numeroMesa: String(mesa.numero), editarPedidoId: pedido.id });
@@ -290,12 +644,12 @@ export default function PedidosScreen() {
             <Text style={styles.cardTitle}>Mesa {pedido.mesa?.numero ?? '—'}</Text>
             <Text style={styles.cardDate}>{new Date(pedido.created_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</Text>
           </View>
-          {!sectorPersonal && (
-            <Text style={[styles.status, estado === 'rechazado' && styles.statusRejected]}>
-              {etiquetaEstado[estado] ?? estado}
-            </Text>
-          )}
         </View>
+        {!sectorPersonal && (
+          <Text style={[styles.status, estado === 'rechazado' && styles.statusRejected]}>
+            {etiquetaEstado[estado] ?? estado}
+          </Text>
+        )}
 
         {/* --- LISTA DE PRODUCTOS --- */}
         <View style={styles.items}>
@@ -377,6 +731,38 @@ export default function PedidosScreen() {
           </View>
         )}
 
+        {esMozo && estado === 'cuenta_solicitada' && (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton]}
+              disabled={pedidoEnProceso === pedido.id}
+              onPress={() => void entregarCuenta(pedido)}
+            >
+              {pedidoEnProceso === pedido.id ? <ActivityIndicator color="#FFF7ED" /> : <>
+                <Ionicons name="receipt-outline" size={18} color="#FFF7ED" />
+                <Text style={styles.actionText}>Entregar cuenta</Text>
+              </>}
+            </Pressable>
+          </View>
+        )}
+
+        {esMozo && estado === 'pago_pendiente_confirmacion' && (
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.actionButton, styles.confirmButton]}
+              disabled={pedidoEnProceso === pedido.id}
+              onPress={() => void confirmarPago(pedido)}
+            >
+              {pedidoEnProceso === pedido.id ? <ActivityIndicator color="#FFF7ED" /> : <>
+                <Ionicons name="checkmark-circle-outline" size={18} color="#FFF7ED" />
+                <Text style={styles.actionText}>Confirmar recepción del pago</Text>
+              </>}
+            </Pressable>
+          </View>
+        )}
+
         {/* --- ACCIONES DEL CLIENTE: Pedido Rechazado --- */}
         {esCliente && estado === 'rechazado' && (
           <>
@@ -428,7 +814,7 @@ export default function PedidosScreen() {
                   key={juego.label}
                   accessibilityRole="button"
                   style={styles.gameButton}
-                  onPress={() => Alert.alert('Próximamente', 'Este juego estará disponible en una próxima versión.')}
+                  onPress={() => modalInformativo('Próximamente', 'Este juego estará disponible en una próxima versión.')}
                 >
                   <Ionicons name={juego.icon} size={20} color="#E9C46A" />
                   <Text style={styles.gameLabel}>{juego.label}</Text>
@@ -438,17 +824,81 @@ export default function PedidosScreen() {
             </View>
           </View>
         )}
-        
+
+        {esCliente && estado === 'recibido' && (
+          <View style={styles.stayActions}>
+            {idEstadia && (
+              <Pressable
+                accessibilityRole="button"
+                style={[styles.stayActionButton, encuestaRespondida ? styles.surveyCompletedButton : styles.surveyButton]}
+                disabled={encuestaRespondida}
+                onPress={() => setEncuestaVisible(true)}
+              >
+                <Ionicons
+                  name={encuestaRespondida ? 'checkmark-circle-outline' : 'chatbox-ellipses-outline'}
+                  size={19}
+                  color="#FFF7ED"
+                />
+                <Text style={styles.actionText}>
+                  {encuestaRespondida ? 'Encuesta completada' : 'Acceder a la encuesta'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
       </View>
     );
   };
 
-  const titulo = esMozo ? 'Pedidos por confirmar' : sectorPersonal ? `Pedidos · ${sectorPersonal}` : 'Mis pedidos';
-  const textoVacio = esMozo
+  const titulo = esHistorialCliente ? 'Historial pedidos' : esMozo ? 'Pedidos por confirmar' : sectorPersonal ? `Pedidos · ${sectorPersonal}` : 'Mis pedidos';
+  const textoVacio = esHistorialCliente
+    ? 'Todavía no hay pedidos pagados.'
+    : esMozo
     ? 'No hay pedidos esperando confirmación.'
     : sectorPersonal
       ? 'No hay productos confirmados para preparar.'
+      : esCliente
+        ? 'No tenés pedidos activos. Los pedidos pagados están en Historial pedidos.'
       : 'Cuando envíes un pedido, vas a poder seguirlo desde acá.';
+  const subtotalCuenta = pedidosCuenta.reduce((total, pedido) => total + Number(pedido.subtotal), 0);
+  const descuentoCuenta = pedidosCuenta.reduce((total, pedido) => total + (
+    pedido.descuento_jugado
+      ? Number(pedido.subtotal) * pedido.descuento_porcentaje / 100
+      : 0
+  ), 0);
+  const netoCuenta = subtotalCuenta - descuentoCuenta;
+  const propinaCuenta = porcentajePropina === null ? 0 : netoCuenta * porcentajePropina / 100;
+  const totalCuenta = netoCuenta + propinaCuenta;
+  const pedidosDeEstadia = estadiaActual
+    ? pedidos.filter((pedido) => pedido.lista_espera_id === estadiaActual.id)
+    : [];
+  const cuentaEnCurso = pedidosDeEstadia.some((pedido) => [
+    'cuenta_solicitada',
+    'cuenta_entregada',
+    'pago_pendiente_confirmacion',
+    'pagado',
+  ].includes(pedido.estado));
+  const hayPedidosRecibidos = pedidosDeEstadia.some((pedido) => pedido.estado === 'recibido');
+  const pedidosListosParaCuenta = pedidosDeEstadia.every((pedido) =>
+    ['recibido', 'rechazado', 'cancelado'].includes(pedido.estado),
+  );
+  const mostrarBotonSolicitarCuenta = esCliente &&
+    !esHistorialCliente &&
+    !cuentaEnCurso &&
+    hayPedidosRecibidos &&
+    pedidosListosParaCuenta;
+  const pedidoCuentaEntregada = pedidosDeEstadia.find((pedido) => pedido.estado === 'cuenta_entregada');
+  const pagoListoParaInformar = pedidosDeEstadia.every((pedido) =>
+    ['cuenta_entregada', 'rechazado', 'cancelado'].includes(pedido.estado),
+  );
+  const totalCuentaEntregada = pedidosDeEstadia
+    .filter((pedido) => pedido.estado === 'cuenta_entregada')
+    .reduce((total, pedido) => total + Number(pedido.total_final), 0);
+  const mostrarBotonPagarCuenta = esCliente &&
+    !esHistorialCliente &&
+    Boolean(pedidoCuentaEntregada) &&
+    pagoListoParaInformar;
 
   return (
     <LinearGradient colors={['#A64B29', '#1A0804']} style={styles.container}>
@@ -458,7 +908,7 @@ export default function PedidosScreen() {
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title}>{titulo}</Text>
-          <Text style={styles.subtitle}>{esMozo ? 'La comanda llega a cocina y bar solo al confirmarla.' : 'Actualización en tiempo real'}</Text>
+          <Text style={styles.subtitle}>{esMozo ? 'Pedidos, entrega de cuentas y confirmación de pagos.' : 'Actualización en tiempo real'}</Text>
         </View>
         {/* <Pressable onPress={() => { setActualizando(true); void cargarPedidos(); }} style={styles.refreshButton} accessibilityRole="button" accessibilityLabel="Actualizar pedidos">
           <Ionicons name="refresh" size={21} color="#FFF7ED" />
@@ -468,16 +918,164 @@ export default function PedidosScreen() {
       {cargando ? <View style={styles.center}>
         <ActivityIndicator size="large" color="#F4A261" />
       </View> : <FlatList
-        data={pedidos}
+        data={pedidosVisibles}
         keyExtractor={(pedido) => pedido.id}
         renderItem={renderPedido}
-        contentContainerStyle={pedidos.length ? styles.listContent : styles.emptyList}
+        contentContainerStyle={pedidosVisibles.length ? styles.listContent : styles.emptyList}
         // refreshControl={<RefreshControl refreshing={actualizando} onRefresh={() => { setActualizando(true); void cargarPedidos(); }} tintColor="#F4A261" />}
         ListEmptyComponent={<View style={styles.emptyState}>
           <Ionicons name="receipt-outline" size={48} color="#F4A261" />
           <Text style={styles.emptyText}>{textoVacio}</Text>
         </View>}
       />}
+
+      {mostrarBotonSolicitarCuenta && (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.floatingAccountButton}
+          disabled={Boolean(pedidoEnProceso)}
+          onPress={() => void abrirCuenta()}
+        >
+          {pedidoEnProceso
+            ? <ActivityIndicator color="#FFF7ED" />
+            : <>
+              <Ionicons name="receipt-outline" size={20} color="#FFF7ED" />
+              <Text style={styles.floatingAccountButtonText}>Solicitar cuenta</Text>
+            </>}
+        </Pressable>
+      )}
+
+      {mostrarBotonPagarCuenta && pedidoCuentaEntregada && (
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.floatingAccountButton, styles.floatingPaymentButton]}
+          disabled={Boolean(pedidoEnProceso)}
+          onPress={() => confirmarInformarPago(pedidoCuentaEntregada)}
+        >
+          {pedidoEnProceso
+            ? <ActivityIndicator color="#FFF7ED" />
+            : <>
+              <Ionicons name="card-outline" size={20} color="#FFF7ED" />
+              <Text style={styles.floatingAccountButtonText}>
+                Pagar cuenta · {formatearPrecio(totalCuentaEntregada)}
+              </Text>
+            </>}
+        </Pressable>
+      )}
+
+      <Modal
+        visible={cuentaVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCuentaVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.accountModal}>
+            <View style={styles.modalHeading}>
+              <View style={styles.modalIcon}>
+                <Ionicons name="receipt-outline" size={22} color="#FFF7ED" />
+              </View>
+              <View style={styles.modalTitleGroup}>
+                <Text style={styles.modalTitle}>Detalle de la cuenta</Text>
+                <Text style={styles.modalSubtitle}>Mesa {pedidosCuenta[0]?.mesa?.numero ?? '—'}</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar cuenta"
+                style={styles.modalClose}
+                onPress={() => setCuentaVisible(false)}
+              >
+                <Ionicons name="close" size={22} color="#FFF7ED" />
+              </Pressable>
+            </View>
+            {cargandoCuenta ? (
+              <View style={styles.accountLoading}>
+                <ActivityIndicator size="large" color="#F4A261" />
+              </View>
+            ) : (
+              <ScrollView style={styles.accountScroll} showsVerticalScrollIndicator={false}>
+                {pedidosCuenta.map((pedido, index) => (
+                  <View key={pedido.id} style={styles.accountOrder}>
+                    <Text style={styles.accountOrderTitle}>Pedido {index + 1}</Text>
+                    {(pedido.items_pedido ?? []).map((linea) => (
+                      <View key={linea.id} style={styles.accountItem}>
+                        <Text style={styles.accountItemText}>
+                          {linea.cantidad}× {linea.producto?.nombre ?? 'Producto'} · {formatearPrecio(linea.precio_unitario)} c/u
+                        </Text>
+                        <Text style={styles.accountItemPrice}>
+                          {formatearPrecio(Number(linea.precio_unitario) * linea.cantidad)}
+                        </Text>
+                      </View>
+                    ))}
+                    <View style={styles.accountSubtotal}>
+                      <Text style={styles.accountItemText}>Subtotal</Text>
+                      <Text style={styles.accountItemPrice}>{formatearPrecio(pedido.subtotal)}</Text>
+                    </View>
+                  </View>
+                ))}
+                <View style={styles.accountTotals}>
+                  <View style={styles.accountItem}>
+                    <Text style={styles.accountItemText}>Subtotal de pedidos</Text>
+                    <Text style={styles.accountItemPrice}>{formatearPrecio(subtotalCuenta)}</Text>
+                  </View>
+                  {descuentoCuenta > 0 && (
+                    <View style={styles.accountItem}>
+                      <Text style={styles.accountDiscountText}>Descuentos de juegos</Text>
+                      <Text style={styles.accountDiscountText}>−{formatearPrecio(descuentoCuenta)}</Text>
+                    </View>
+                  )}
+                  <View style={styles.accountItem}>
+                    <Text style={styles.accountItemText}>Propina {porcentajePropina === null ? '' : `(${porcentajePropina}%)`}</Text>
+                    <Text style={styles.accountItemPrice}>{formatearPrecio(propinaCuenta)}</Text>
+                  </View>
+                  <View style={styles.accountGrandTotal}>
+                    <Text style={styles.accountGrandTotalLabel}>TOTAL A ABONAR</Text>
+                    <Text style={styles.accountGrandTotalValue}>{formatearPrecio(totalCuenta)}</Text>
+                  </View>
+                </View>
+                <Text style={styles.tipQrTitle}>Escaneá el QR correspondiente a tu propina</Text>
+                <View style={styles.tipQrGrid}>
+                  {porcentajesPropina.map((opcion) => (
+                    <View key={opcion.porcentaje} style={styles.tipQrItem}>
+                      <QRCode value={`trycatcheros:propina:${opcion.porcentaje}`} size={62} />
+                      <Text style={styles.tipQrLabel}>{opcion.etiqueta}</Text>
+                      <Text style={styles.tipQrPercent}>{opcion.porcentaje}%</Text>
+                    </View>
+                  ))}
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.scanTipButton}
+                  onPress={() => setEscaneandoPropina(true)}
+                >
+                  <Ionicons name="scan-outline" size={20} color="#FFF7ED" />
+                  <Text style={styles.actionText}>
+                    {porcentajePropina === null ? 'Escanear QR de propina' : `Propina seleccionada: ${porcentajePropina}%`}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={porcentajePropina === null || cargandoCuenta || Boolean(pedidoEnProceso)}
+                  style={[styles.submitAccountButton, (porcentajePropina === null || cargandoCuenta || Boolean(pedidoEnProceso)) && styles.disabledButton]}
+                  onPress={() => void solicitarCuenta()}
+                >
+                  {pedidoEnProceso && pedidoEnProceso === pedidosCuenta[0]?.id
+                    ? <ActivityIndicator color="#FFF7ED" />
+                    : <>
+                      <Ionicons name="receipt-outline" size={18} color="#FFF7ED" />
+                      <Text style={styles.actionText}>Solicitar cuenta · {formatearPrecio(totalCuenta)}</Text>
+                    </>}
+                </Pressable>
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+      <QRScannerModal
+        visible={escaneandoPropina}
+        onClose={() => setEscaneandoPropina(false)}
+        onScan={procesarQrPropina}
+      />
 
       <Modal
         visible={modalRechazoVisible}
@@ -548,6 +1146,141 @@ export default function PedidosScreen() {
         </View>
       </Modal>
 
+      <Modal
+        visible={encuestaVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEncuestaVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.surveyModal}>
+            <View style={styles.modalHeading}>
+              <View style={styles.modalIcon}>
+                <Ionicons name="star-outline" size={22} color="#FFF7ED" />
+              </View>
+              <View style={styles.modalTitleGroup}>
+                <Text style={styles.modalTitle}>¿Cómo estuvo tu experiencia?</Text>
+                <Text style={styles.modalSubtitle}>Una respuesta por visita</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cerrar encuesta"
+                style={styles.modalClose}
+                onPress={() => setEncuestaVisible(false)}
+              >
+                <Ionicons name="close" size={22} color="#FFF7ED" />
+              </Pressable>
+            </View>
+            <ScrollView style={styles.surveyScroll} showsVerticalScrollIndicator={false}>
+              <Text style={styles.reasonLabel}>Experiencia general</Text>
+              <View style={styles.ratingButtons}>
+                {[1, 2, 3, 4, 5].map((valor) => (
+                  <Pressable
+                    key={valor}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${valor} de 5 estrellas`}
+                    onPress={() => setRespuestasEncuesta((actual) => ({ ...actual, general: valor }))}
+                  >
+                    <Ionicons
+                      name={valor <= respuestasEncuesta.general ? 'star' : 'star-outline'}
+                      size={34}
+                      color="#E9C46A"
+                    />
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.reasonLabel}>Calidad de la comida</Text>
+              <View style={styles.ratingButtons}>
+                {[1, 2, 3, 4, 5].map((valor) => (
+                  <Pressable
+                    key={valor}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Comida: ${valor} de 5`}
+                    onPress={() => setRespuestasEncuesta((actual) => ({ ...actual, comida: valor }))}
+                  >
+                    <Ionicons
+                      name={valor <= respuestasEncuesta.comida ? 'restaurant' : 'restaurant-outline'}
+                      size={28}
+                      color="#F4A261"
+                    />
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={styles.reasonLabel}>Atención del personal</Text>
+              <View style={styles.surveyOptions}>
+                {['Mala', 'Regular', 'Buena', 'Muy buena', 'Excelente'].map((etiqueta, indice) => {
+                  const valor = indice + 1;
+                  return (
+                    <Pressable
+                      key={etiqueta}
+                      accessibilityRole="button"
+                      style={[styles.surveyOption, respuestasEncuesta.atencion === valor && styles.surveyOptionSelected]}
+                      onPress={() => setRespuestasEncuesta((actual) => ({ ...actual, atencion: valor }))}
+                    >
+                      <Text style={styles.surveyOptionText}>{etiqueta}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.reasonLabel}>Ambiente del restaurante</Text>
+              <View style={styles.surveyOptions}>
+                {['Incómodo', 'Regular', 'Agradable', 'Muy agradable', 'Excelente'].map((etiqueta, indice) => {
+                  const valor = indice + 1;
+                  return (
+                    <Pressable
+                      key={etiqueta}
+                      accessibilityRole="button"
+                      style={[styles.surveyOption, respuestasEncuesta.ambiente === valor && styles.surveyOptionSelected]}
+                      onPress={() => setRespuestasEncuesta((actual) => ({ ...actual, ambiente: valor }))}
+                    >
+                      <Text style={styles.surveyOptionText}>{etiqueta}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={styles.reasonLabel}>¿Qué tan probable es que nos recomiendes?</Text>
+              <View style={styles.recommendationOptions}>
+                {Array.from({ length: 11 }, (_, valor) => (
+                  <Pressable
+                    key={valor}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Recomendación ${valor} de 10`}
+                    style={[styles.recommendationOption, respuestasEncuesta.recomendacion === valor && styles.recommendationOptionSelected]}
+                    onPress={() => setRespuestasEncuesta((actual) => ({ ...actual, recomendacion: valor }))}
+                  >
+                    <Text style={styles.recommendationOptionText}>{valor}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <TextInput
+                accessibilityLabel="Comentario opcional"
+                multiline
+                maxLength={500}
+                placeholder="Dejanos un comentario (opcional)"
+                placeholderTextColor="#A98270"
+                value={comentarioEncuesta}
+                onChangeText={setComentarioEncuesta}
+                style={styles.reasonInput}
+                textAlignVertical="top"
+              />
+            </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              disabled={respuestasEncuesta.general < 1 || respuestasEncuesta.comida < 1 || respuestasEncuesta.atencion < 1 || respuestasEncuesta.ambiente < 1 || respuestasEncuesta.recomendacion < 0 || enviandoEncuesta}
+              style={[styles.sendReasonButton, styles.submitSurveyButton, (respuestasEncuesta.general < 1 || respuestasEncuesta.comida < 1 || respuestasEncuesta.atencion < 1 || respuestasEncuesta.ambiente < 1 || respuestasEncuesta.recomendacion < 0 || enviandoEncuesta) && styles.disabledButton]}
+              onPress={() => void enviarEncuesta()}
+            >
+              {enviandoEncuesta
+                ? <ActivityIndicator color="#FFF7ED" />
+                : <>
+                  <Ionicons name="send-outline" size={17} color="#FFF7ED" />
+                  <Text style={styles.actionText}>Enviar encuesta</Text>
+                </>}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
       {mesaChat !== null && <ChatMozoModal
         visible
         numeroMesa={mesaChat}
@@ -566,8 +1299,8 @@ const styles = StyleSheet.create({
   subtitle: { color: '#E0C9B8', fontSize: 12, marginTop: 3 },
   refreshButton: { alignItems: 'center', height: 42, justifyContent: 'center', width: 42 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
-  listContent: { gap: 12, paddingBottom: 28, paddingHorizontal: 16 },
-  emptyList: { flexGrow: 1, padding: 20 },
+  listContent: { gap: 12, paddingBottom: 124, paddingHorizontal: 16 },
+  emptyList: { flexGrow: 1, padding: 20, paddingBottom: 124 },
   emptyState: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center' },
   emptyText: { color: '#FFF7ED', fontSize: 15, textAlign: 'center' },
   pedido: { backgroundColor: 'rgba(18,5,3,0.72)', borderColor: 'rgba(255,255,255,0.14)', borderRadius: 10, borderWidth: 1, padding: 15 },
@@ -577,7 +1310,7 @@ const styles = StyleSheet.create({
   cardHeading: { flex: 1 },
   cardTitle: { color: '#FFF7ED', fontSize: 17, fontWeight: '800' },
   cardDate: { color: '#C59D89', fontSize: 12, marginTop: 3 },
-  status: { color: '#E9C46A', flexShrink: 1, fontSize: 12, fontWeight: '700', textAlign: 'right' },
+  status: { color: '#E9C46A', alignSelf: 'stretch', flexShrink: 1, fontSize: 12, fontWeight: '700', lineHeight: 17, marginTop: 8, textAlign: 'left' },
   statusRejected: { color: '#FF9B83' },
   items: { borderTopColor: 'rgba(255,255,255,0.12)', borderTopWidth: 1, gap: 9, marginTop: 14, paddingTop: 12 },
   itemRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
@@ -617,6 +1350,46 @@ const styles = StyleSheet.create({
   gameButton: { alignItems: 'center', backgroundColor: '#29100A', borderColor: '#885A46', borderRadius: 8, borderWidth: 1, flex: 1, gap: 4, justifyContent: 'center', minHeight: 84, padding: 6 },
   gameLabel: { color: '#FFF7ED', fontSize: 12, fontWeight: '800', textAlign: 'center' },
   gameDiscount: { color: '#E9C46A', fontSize: 10, textAlign: 'center' },
+  stayActions: { gap: 9, marginTop: 10 },
+  stayActionButton: { alignItems: 'center', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 12 },
+  floatingAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderColor: 'rgba(255,247,237,0.28)', borderRadius: 10, borderWidth: 1, bottom: 20, elevation: 8, flexDirection: 'row', gap: 9, justifyContent: 'center', left: 18, minHeight: 54, paddingHorizontal: 16, position: 'absolute', right: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
+  floatingPaymentButton: { backgroundColor: '#39805C' },
+  floatingAccountButtonText: { color: '#FFF7ED', fontSize: 15, fontWeight: '900' },
+  surveyButton: { backgroundColor: '#397A78' },
+  surveyCompletedButton: { backgroundColor: '#39805C', opacity: 0.8 },
+  surveyModal: { backgroundColor: '#24100B', borderColor: 'rgba(244,162,97,0.45)', borderRadius: 14, borderWidth: 1, maxWidth: 480, padding: 18, width: '100%' },
+  ratingButtons: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, paddingHorizontal: 8 },
+  submitSurveyButton: { marginTop: 18 },
+  surveyScroll: { maxHeight: 510, marginTop: 4 },
+  surveyOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 10 },
+  surveyOption: { backgroundColor: '#321710', borderColor: '#885A46', borderRadius: 8, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 8 },
+  surveyOptionSelected: { backgroundColor: '#397A78', borderColor: '#83C9C5' },
+  surveyOptionText: { color: '#FFF7ED', fontSize: 11, fontWeight: '700' },
+  recommendationOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  recommendationOption: { alignItems: 'center', backgroundColor: '#321710', borderColor: '#885A46', borderRadius: 8, borderWidth: 1, height: 36, justifyContent: 'center', width: 36 },
+  recommendationOptionSelected: { backgroundColor: '#397A78', borderColor: '#83C9C5' },
+  recommendationOptionText: { color: '#FFF7ED', fontSize: 13, fontWeight: '800' },
+  accountModal: { backgroundColor: '#24100B', borderColor: 'rgba(244,162,97,0.45)', borderRadius: 14, borderWidth: 1, maxHeight: 680, maxWidth: 520, padding: 18, width: '100%' },
+  accountLoading: { alignItems: 'center', justifyContent: 'center', minHeight: 220 },
+  accountScroll: { marginTop: 14 },
+  accountOrder: { borderBottomColor: 'rgba(255,255,255,0.13)', borderBottomWidth: 1, paddingBottom: 10, paddingTop: 8 },
+  accountOrderTitle: { color: '#E9C46A', fontSize: 14, fontWeight: '800', marginBottom: 6 },
+  accountItem: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
+  accountItemText: { color: '#FFF7ED', flex: 1, fontSize: 13 },
+  accountItemPrice: { color: '#E0C9B8', fontSize: 13, fontWeight: '700' },
+  accountSubtotal: { alignItems: 'center', borderTopColor: 'rgba(255,255,255,0.1)', borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 6, paddingTop: 8 },
+  accountTotals: { borderBottomColor: 'rgba(255,255,255,0.13)', borderBottomWidth: 1, paddingBottom: 12, paddingTop: 8 },
+  accountDiscountText: { color: '#9BE7A5', flex: 1, fontSize: 13 },
+  accountGrandTotal: { alignItems: 'center', borderTopColor: '#E9C46A', borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, paddingTop: 12 },
+  accountGrandTotalLabel: { color: '#FFF7ED', fontSize: 13, fontWeight: '900' },
+  accountGrandTotalValue: { color: '#E9C46A', fontSize: 21, fontWeight: '900' },
+  tipQrTitle: { color: '#FFF7ED', fontSize: 14, fontWeight: '800', marginTop: 16, textAlign: 'center' },
+  tipQrGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 10 },
+  tipQrItem: { alignItems: 'center', backgroundColor: '#FFF7ED', borderRadius: 8, minWidth: 92, padding: 7 },
+  tipQrLabel: { color: '#4C251B', fontSize: 10, fontWeight: '700', marginTop: 4, textAlign: 'center' },
+  tipQrPercent: { color: '#4C251B', fontSize: 12, fontWeight: '900' },
+  scanTipButton: { alignItems: 'center', backgroundColor: '#397A78', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 14, minHeight: 46, paddingHorizontal: 12 },
+  submitAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 9, minHeight: 48, paddingHorizontal: 12 },
   readyButton: {
     backgroundColor: '#39805C',
     borderRadius: 8,

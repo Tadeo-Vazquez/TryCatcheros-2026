@@ -12,6 +12,7 @@ import { modalService } from '../services/modal';
 import { withLoading } from '../services/loadingHelper';
 import { enviarMailRegistroFinalizado } from '../services/email';
 import { notificarUsuario } from '../src/services/notifications';
+import QRScannerModal from '../components/QRScannerModal';
 
 type ClientePendiente = {
   id: string;
@@ -294,6 +295,14 @@ export default function HomeScreen() {
             onPress: () => navigation.navigate('RegistroClienteMetre'),
             disponible: true,
           },
+          {
+            titulo: 'Consultar Mesa',
+            descripcion: 'Escaneá el QR para ver la información de la mesa',
+            icono: 'qr-code-outline',
+            color: '#E9C46A',
+            onPress: () => setEscanerMesaVisible(true),
+            disponible: true,
+          }
         ]
       : esCliente
         ? [
@@ -322,6 +331,14 @@ export default function HomeScreen() {
               icono: 'receipt-outline',
               color: '#E9C46A',
               onPress: () => navigation.navigate('Pedidos'),
+              disponible: true,
+            },
+            {
+              titulo: 'Historial pedidos',
+              descripcion: 'Consultá los pedidos que ya pagaste',
+              icono: 'time-outline',
+              color: '#E76F51',
+              onPress: () => navigation.navigate('Pedidos', { modoHistorial: true }),
               disponible: true,
             },
           ]
@@ -356,12 +373,20 @@ export default function HomeScreen() {
             },
             {
               titulo: 'Pedidos por confirmar',
-              descripcion: 'Revisá, rechazá o confirmá pedidos de las mesas',
+              descripcion: 'Gestioná pedidos, entrega de cuentas y pagos',
               icono: 'receipt-outline',
               color: '#E9C46A',
               onPress: () => navigation.navigate('Pedidos'),
               disponible: true,
             },
+            {
+              titulo: 'Consultar Mesa',
+              descripcion: 'Escaneá el QR para ver la información de la mesa',
+              icono: 'qr-code-outline',
+              color: '#885A46',
+              onPress: () => setEscanerMesaVisible(true),
+              disponible: true,
+            }
           ] 
       : [
           {
@@ -453,6 +478,18 @@ export default function HomeScreen() {
                 </Pressable>
                 <Text style={styles.shortcutLabel}>Gestión de{'\n'}Mesas</Text>
               </View>
+
+              <View style={styles.shortcutItem}>
+                <Pressable 
+                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
+                  onPress={() => setEscanerMesaVisible(true)}
+                >
+                  <Ionicons name="qr-code-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Escanear{'\n'}Mesa</Text>
+              </View>
+
+          
 
               <View style={styles.shortcutItem}>
                 <Pressable 
@@ -567,6 +604,16 @@ export default function HomeScreen() {
 
         <Text style={styles.version}>Sesión activa · TFI 2026</Text>
       </ScrollView>
+
+      {/* Modal para el escáner de QR de mesa del personal */}
+      {(esAdministrador || esMetre || esMozo) && (
+        <QRScannerModal 
+          visible={escanerMesaVisible} 
+          onClose={() => setEscanerMesaVisible(false)} 
+          onScan={procesarQRMesaEmpleado} 
+        />
+      )}
+
     </LinearGradient>
   );
 }
@@ -606,7 +653,7 @@ const styles = StyleSheet.create({
   /* --- ESTILOS EXCLUSIVOS DUEÑO/SUPERVISOR --- */
   adminMainContainer: { flex: 1, marginTop: 24 },
   shortcutGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24, paddingHorizontal: 4 },
-  shortcutItem: { alignItems: 'center', width: 90 },
+  shortcutItem: { alignItems: 'center', width: 75 },
   shortcutSquare: { width: 62, height: 62, borderRadius: 16, backgroundColor: 'rgba(26, 8, 5, 0.78)', borderWidth: 1.5, borderColor: 'rgba(244, 162, 97, 0.45)', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4, marginBottom: 8 },
   shortcutSquarePressed: { opacity: 0.8, transform: [{ scale: 0.94 }] },
   shortcutLabel: { color: '#FFF7ED', fontSize: 11, fontWeight: '700', textAlign: 'center', lineHeight: 14 },
