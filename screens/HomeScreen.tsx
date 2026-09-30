@@ -170,6 +170,14 @@ export default function HomeScreen() {
               onPress: () => navigation.navigate('Pedidos'),
               disponible: true,
             },
+            {
+              titulo: 'Historial pedidos',
+              descripcion: 'Consultá los pedidos que ya pagaste',
+              icono: 'time-outline',
+              color: '#E76F51',
+              onPress: () => navigation.navigate('Pedidos', { modoHistorial: true }),
+              disponible: true,
+            },
           ]
         : esCocinero || esCantinero
       ? [
@@ -202,7 +210,7 @@ export default function HomeScreen() {
             },
             {
               titulo: 'Pedidos por confirmar',
-              descripcion: 'Revisá, rechazá o confirmá pedidos de las mesas',
+              descripcion: 'Gestioná pedidos, entrega de cuentas y pagos',
               icono: 'receipt-outline',
               color: '#E9C46A',
               onPress: () => navigation.navigate('Pedidos'),

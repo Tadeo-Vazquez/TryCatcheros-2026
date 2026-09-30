@@ -13,7 +13,7 @@ import {
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useNavigation, useRoute } from "@react-navigation/native";
+import { useFocusEffect, useNavigation, useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
@@ -111,17 +111,35 @@ export default function ListaEsperaScreen() {
     else await cargarMiEspera();
   }, [cargarMetre, cargarMiEspera, esMetre]);
 
-  useEffect(() => {
-    const cargaInicial = setTimeout(() => {
-      void cargar()
-        .catch((error: unknown) => {
-          console.error("Error cargando lista de espera:", error);
-          errorModal("Revisá la conexión e intentá nuevamente.");
-        })
-        .finally(() => setCargando(false));
-    }, 0);
-    return () => clearTimeout(cargaInicial);
-  }, [cargar]);
+  useFocusEffect(useCallback(() => {
+    let activa = true;
+    setCargando(true);
+    void cargar()
+      .catch((error: unknown) => {
+        console.error("Error cargando lista de espera:", error);
+        errorModal("Revisá la conexión e intentá nuevamente.");
+      })
+      .finally(() => {
+        if (activa) setCargando(false);
+      });
+
+    const filtroEspera = esMetre ? undefined : `cliente_id=eq.${usuario?.id}`;
+    const canal = supabase
+      .channel(`lista_espera_${esMetre ? 'metre' : usuario?.id ?? 'cliente'}`)
+      .on('postgres_changes', {
+        event: '*',
+        schema: 'public',
+        table: 'lista_espera',
+        ...(filtroEspera ? { filter: filtroEspera } : {}),
+      }, () => void cargar())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mesas' }, () => void cargar())
+      .subscribe();
+
+    return () => {
+      activa = false;
+      void supabase.removeChannel(canal);
+    };
+  }, [cargar, esMetre, usuario?.id]));
 
   const abrirEscaner = async () => {
     if (!permission?.granted) {
@@ -191,6 +209,17 @@ export default function ListaEsperaScreen() {
       errorModal("El código no corresponde al ingreso del local.");
       return;
     }
+    modalService.show({
+      title: "QR de ingreso",
+      message: "Elegí si querés solicitar mesa o consultar los resultados de encuestas anteriores.",
+      confirmText: "Solicitar mesa",
+      cancelText: "Ver encuestas",
+      onConfirm: () => void registrarEnEspera(),
+      onCancel: () => navigation.navigate("ResultadosEncuestas"),
+    });
+  };
+
+  const registrarEnEspera = async () => {
     try {
       const { data: existente, error: consultaError } = await supabase
         .from("lista_espera")

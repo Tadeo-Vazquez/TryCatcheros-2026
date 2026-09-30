@@ -15,6 +15,7 @@ export type AppStackParamList = {
   GestionClientes: undefined;
   RegistroClienteMetre: undefined; 
   Menu: { numeroMesa?: string | undefined; editarPedidoId?: string };
-  Pedidos: { pedidoId?: string } | undefined;
+  Pedidos: { pedidoId?: string; modoHistorial?: boolean } | undefined;
   ConsultasMozo: undefined;
+  ResultadosEncuestas: { tipoGrafico?: 'barras' | 'circular' | 'lineal' } | undefined;
 };
