@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { modalService, type ModalConfig } from '@/services/modal';
 
@@ -36,6 +37,9 @@ export default function AppModal() {
         >
             <Pressable style={styles.overlay} onPress={handleCancel}>
                 <Pressable style={styles.modalCard} onPress={() => { }} accessibilityRole="alert">
+                    <View style={styles.iconBox}>
+                        <Ionicons name="information-circle-outline" size={30} color="#E59E55" />
+                    </View>
                     <Text style={styles.modalTitle}>{config.title}</Text>
                     <Text style={styles.modalText}>{config.message}</Text>
 
@@ -69,61 +73,77 @@ export default function AppModal() {
 const styles = StyleSheet.create({
     overlay: {
         flex: 1,
-        backgroundColor: 'rgba(18, 9, 7, 0.6)',
+        backgroundColor: 'rgba(0,0,0,0.75)',
         justifyContent: 'center',
-        paddingHorizontal: 24,
+        alignItems: 'center',
+        padding: 20,
     },
     modalCard: {
-        backgroundColor: 'rgba(82, 38, 30, 0.92)',
-        borderRadius: 22,
-        padding: 24,
+        alignItems: 'center',
+        backgroundColor: '#160806',
+        borderRadius: 14,
+        maxWidth: 300,
+        padding: 18,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.15)',
+        borderColor: 'rgba(255,255,255,0.12)',
+        width: '100%',
+    },
+    iconBox: {
+        alignItems: 'center',
+        backgroundColor: '#2E0C0A',
+        borderRadius: 24,
+        height: 48,
+        justifyContent: 'center',
+        marginBottom: 10,
+        width: 48,
     },
     modalTitle: {
-        color: '#FFF7ED',
-        fontSize: 28,
-        fontWeight: '800',
+        color: '#FFF',
+        fontSize: 16,
+        fontWeight: 'bold',
         textAlign: 'center',
-        marginBottom: 8,
+        marginBottom: 6,
     },
     modalText: {
-        color: '#D9F4E7',
-        fontSize: 16,
+        color: '#E0C9B8',
+        fontSize: 12,
         textAlign: 'center',
-        marginBottom: 20,
+        lineHeight: 18,
+        marginBottom: 14,
     },
     modalActions: {
         flexDirection: 'row',
-        gap: 12,
+        gap: 8,
+        width: '100%',
     },
     buttonBase: {
         flex: 1,
-        minHeight: 48,
-        borderRadius: 12,
+        minHeight: 42,
+        borderRadius: 6,
         justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 10,
     },
     secondaryButton: {
-        backgroundColor: 'transparent',
+        backgroundColor: '#2E0C0A',
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.2)',
+        borderColor: '#885A46',
     },
     secondaryButtonText: {
-        color: '#FFF7ED',
-        fontSize: 15,
-        fontWeight: '700',
+        color: '#E0C9B8',
+        fontSize: 13,
+        fontWeight: 'bold',
     },
     primaryButton: {
-        backgroundColor: '#D95D39',
+        backgroundColor: '#E59E55',
     },
     fullWidthButton: {
         flex: 1,
     },
     primaryButtonText: {
-        color: '#FFF7ED',
-        fontSize: 15,
-        fontWeight: '700',
+        color: '#160806',
+        fontSize: 13,
+        fontWeight: 'bold',
     },
 });
