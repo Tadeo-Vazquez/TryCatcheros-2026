@@ -255,7 +255,7 @@ export default function ListaEsperaScreen() {
   const numeroAsignado = obtenerNumeroMesa(miEspera?.mesa);
 
   if (!numeroEscaneado || numeroEscaneado !== numeroAsignado) {
-    errorModal("El QR no corresponde a la mesa que te asignó el metre.");
+    errorModal(`El QR no corresponde a tu mesa. Debés escanear la mesa #${numeroAsignado}.`);
     return;
   }
 
