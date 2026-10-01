@@ -2,8 +2,8 @@ import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator, FlatList } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, ActivityIndicator, FlatList, Modal} from 'react-native';
 
 import { useAuth } from '../lib/context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -21,6 +21,19 @@ type ClientePendiente = {
   email: string;
   foto_url?: string | null;
   estado_aprobacion: string;
+};
+
+type EsperaHome = {
+  id: string;
+  cliente_id: string;
+  estado: string;
+  creado_en: string;
+  usuario?: { nombre?: string; apellido?: string; foto_url?: string | null };
+};
+
+type MesaLibre = {
+  id: string;
+  numero: number;
 };
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -67,6 +80,117 @@ export default function HomeScreen() {
   const [cargandoClientes, setCargandoClientes] = useState(false);
   const [actualizandoClientes, setActualizandoClientes] = useState(false);
   const [procesandoId, setProcesandoId] = useState<string | null>(null);
+
+  // --- LÓGICA METRE ---
+  const [esperasMetre, setEsperasMetre] = useState<EsperaHome[]>([]);
+  const [mesasLibres, setMesasLibres] = useState<MesaLibre[]>([]);
+  const [mesaParaAsignar, setMesaParaAsignar] = useState<EsperaHome | null>(null);
+  const [cargandoEsperas, setCargandoEsperas] = useState(false);
+  const [actualizandoEsperas, setActualizandoEsperas] = useState(false);
+
+  const cargarEsperasYMesas = useCallback(async () => {
+    const [esperasRes, mesasRes] = await Promise.all([
+      supabase.from('lista_espera')
+        .select('id, cliente_id, estado, creado_en, usuario:usuarios(nombre, apellido, foto_url)')
+        .eq('estado', 'pendiente')
+        .order('creado_en', { ascending: true }),
+      supabase.from('mesas')
+        .select('id, numero')
+        .eq('disponibilidad', 'libre')
+        .order('numero', { ascending: true })
+    ]);
+    if (!esperasRes.error) setEsperasMetre((esperasRes.data ?? []) as EsperaHome[]);
+    if (!mesasRes.error) setMesasLibres((mesasRes.data ?? []) as MesaLibre[]);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (esMetre) {
+        setCargandoEsperas(true);
+        void cargarEsperasYMesas().finally(() => setCargandoEsperas(false));
+        const canalMetre = supabase
+          .channel('home_esperas_realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'lista_espera' }, () => void cargarEsperasYMesas())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'mesas' }, () => void cargarEsperasYMesas())
+          .subscribe();
+        return () => { void supabase.removeChannel(canalMetre); };
+      }
+    }, [esMetre, cargarEsperasYMesas])
+  );
+
+  const eliminarEspera = (espera: EsperaHome) => {
+    const nombreCompleto = [espera.usuario?.apellido, espera.usuario?.nombre].filter(Boolean).join(', ') || 'este cliente';
+    modalService.show({
+      title: 'Rechazar cliente',
+      message: `¿Deseas eliminar a ${nombreCompleto} de la lista de espera?`,
+      confirmText: 'Rechazar',
+      cancelText: 'Cancelar',
+      onConfirm: () => {
+        void withLoading('ELIMINANDO...', async () => {
+          await supabase.from('lista_espera').update({ estado: 'eliminado' }).eq('id', espera.id);
+          setEsperasMetre((prev) => prev.filter((e) => e.id !== espera.id));
+        });
+      }
+    });
+  };
+
+  const confirmarAsignacion = (mesa: MesaLibre) => {
+    if (!mesaParaAsignar) return;
+    const nombreCompleto = [mesaParaAsignar.usuario?.apellido, mesaParaAsignar.usuario?.nombre].filter(Boolean).join(', ') || 'este cliente';
+    
+    modalService.show({
+      title: 'Confirmar asignación',
+      message: `¿Deseas asignarle la mesa ${mesa.numero} a ${nombreCompleto}?`,
+      confirmText: 'Asignar mesa',
+      cancelText: 'Cancelar',
+      onConfirm: () => {
+        void withLoading('ASIGNANDO...', async () => {
+          const { error } = await supabase.rpc('asignar_mesa_a_cliente', {
+            p_espera_id: mesaParaAsignar.id,
+            p_mesa_id: mesa.id
+          });
+          if (error) {
+             modalService.show({ title: 'Error', message: 'La mesa pudo haber sido ocupada o el cliente eliminado.', showCancel: false, confirmText: 'Aceptar' });
+             return;
+          }
+          void notificarUsuario(mesaParaAsignar.cliente_id, {
+            titulo: `Mesa ${mesa.numero} asignada`,
+            mensaje: `El metre te asignó la mesa ${mesa.numero}.`,
+            datos: { tipo: 'mesa_asignada', mesa: String(mesa.numero) }
+          }).catch(console.warn);
+          
+          setMesaParaAsignar(null);
+          void cargarEsperasYMesas();
+        });
+      }
+    });
+  };
+
+  const renderEsperaMetre = ({ item }: { item: EsperaHome }) => {
+    const nombreCompleto = [item.usuario?.apellido, item.usuario?.nombre].filter(Boolean).join(', ') || 'Cliente Anónimo';
+
+    return (
+      <View style={styles.clienteCard}>
+        {item.usuario?.foto_url ? (
+          <Image source={{ uri: item.usuario.foto_url }} style={styles.fotoCli} />
+        ) : (
+          <View style={styles.fotoVaciaCli}><Ionicons name="person" size={28} color="#FFF7ED" /></View>
+        )}
+        <View style={styles.datosCli}>
+          <Text style={styles.nombreCli} numberOfLines={1}>{nombreCompleto}</Text>
+          <Text style={styles.emailCli} numberOfLines={1}>Esperando mesa</Text>
+          <View style={styles.accionesCli}>
+            <Pressable style={[styles.accionBtn, styles.btnAceptar]} onPress={() => setMesaParaAsignar(item)}>
+              <Text style={styles.accionTexto}>Asignar</Text>
+            </Pressable>
+            <Pressable style={[styles.accionBtn, styles.btnRechazar]} onPress={() => eliminarEspera(item)}>
+              <Text style={styles.accionTexto}>Rechazar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  };
   
   
   // --- INICIO LÓGICA ESCÁNER QR DE MESA (EMPLEADOS) ---
@@ -180,6 +304,7 @@ export default function HomeScreen() {
 
   const renderClientePendiente = ({ item }: { item: ClientePendiente }) => {
     const procesando = procesandoId === item.id;
+    const nombreCompleto = [item.apellido, item.nombre].filter(Boolean).join(', ');
     return (
       <View style={styles.clienteCard}>
         {item.foto_url ? (
@@ -188,7 +313,8 @@ export default function HomeScreen() {
           <View style={styles.fotoVaciaCli}><Ionicons name="person" size={28} color="#FFF7ED" /></View>
         )}
         <View style={styles.datosCli}>
-          <Text style={styles.nombreCli} numberOfLines={1}>{item.apellido}, {item.nombre}</Text>
+          {/* Cambiamos el texto para que use la constante */}
+          <Text style={styles.nombreCli} numberOfLines={1}>{nombreCompleto}</Text>
           <Text style={styles.emailCli} numberOfLines={1}>{item.email}</Text>
           <View style={styles.accionesCli}>
             <Pressable style={[styles.accionBtn, styles.btnAceptar]} onPress={() => actualizarEstadoCliente(item, 'aprobado')} disabled={procesando}>
@@ -421,27 +547,16 @@ export default function HomeScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={['#C27800', '#814C44', '#460000']}
-      start={{ x: 0.5, y: 0 }}
-      end={{ x: 0.5, y: 1 }}
-      style={styles.container}
-    >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+    <LinearGradient colors={['#C27800', '#814C44', '#460000']} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={styles.container}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        
+        {/* ENCABEZADO COMÚN PARA TODOS LOS ROLES */}
         <View style={styles.topBar}>
           <View>
             <Text style={styles.eyebrow}>TRY CATCHEROS</Text>
             <Text style={styles.greeting}>Hola, {usuario?.nombre || 'usuario'}</Text>
           </View>
-          <Pressable
-            onPress={handleLogoutRequest}
-            style={styles.logoutIcon}
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar sesión"
-          >
+          <Pressable onPress={handleLogoutRequest} style={styles.logoutIcon} accessibilityRole="button">
             <Ionicons name="log-out-outline" size={22} color="#FFF7ED" />
           </Pressable>
         </View>
@@ -457,7 +572,7 @@ export default function HomeScreen() {
           <View style={styles.profileInfo}>
             <Text style={styles.profileName}>{usuario?.nombre} {usuario?.apellido}</Text>
             <View style={styles.rolePill}>
-              <Ionicons name={esAdministrador ? 'shield-checkmark' : 'person-circle-outline'} size={15} color="#F4A261" />
+              <Ionicons name={esAdministrador || esMetre ? 'shield-checkmark' : 'person-circle-outline'} size={15} color="#F4A261" />
               <Text style={styles.roleText}>{nombreRol}</Text>
             </View>
           </View>
@@ -465,54 +580,35 @@ export default function HomeScreen() {
         </View>
 
         {esAdministrador ? (
-          /* --- NUEVA VISTA EXCLUSIVA DUEÑO/SUPERVISOR --- */
+          /* --- VISTA EXCLUSIVA DUEÑO/SUPERVISOR --- */
           <View style={styles.adminMainContainer}>
-            {/* Botones estilo Cuenta DNI */}
-            <View style={styles.shortcutGrid}>
+            <View style={styles.shortcutGridDueno}>
               <View style={styles.shortcutItem}>
-                <Pressable 
-                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
-                  onPress={() => navigation.navigate('GestionMesas')}
-                >
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => navigation.navigate('GestionMesas')}>
                   <Ionicons name="grid-outline" size={28} color="#F4A261" />
                 </Pressable>
                 <Text style={styles.shortcutLabel}>Gestión de{'\n'}Mesas</Text>
               </View>
-
               <View style={styles.shortcutItem}>
-                <Pressable 
-                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
-                  onPress={() => setEscanerMesaVisible(true)}
-                >
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => setEscanerMesaVisible(true)}>
                   <Ionicons name="qr-code-outline" size={28} color="#F4A261" />
                 </Pressable>
                 <Text style={styles.shortcutLabel}>Escanear{'\n'}Mesa</Text>
               </View>
-
-          
-
               <View style={styles.shortcutItem}>
-                <Pressable 
-                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
-                  onPress={() => navigation.navigate('AltaEmpleados')}
-                >
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => navigation.navigate('AltaEmpleados')}>
                   <Ionicons name="person-add-outline" size={28} color="#F4A261" />
                 </Pressable>
                 <Text style={styles.shortcutLabel}>Alta de{'\n'}Empleados</Text>
               </View>
-
               <View style={styles.shortcutItem}>
-                <Pressable 
-                  style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} 
-                  onPress={() => navigation.navigate('GestionClientes')}
-                >
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => navigation.navigate('GestionClientes')}>
                   <Ionicons name="people-outline" size={28} color="#F4A261" />
                 </Pressable>
                 <Text style={styles.shortcutLabel}>Aceptados y{'\n'}Rechazados</Text>
               </View>
             </View>
 
-            {/* Listado de Clientes Pendientes */}
             <View style={styles.pendingListWrapper}>
               <View style={styles.pendingHeaderRow}>
                 <View style={styles.pendingTitleGroup}>
@@ -535,7 +631,7 @@ export default function HomeScreen() {
                   data={clientesPendientes}
                   keyExtractor={(item) => item.id}
                   renderItem={renderClientePendiente}
-                  scrollEnabled={false} // Evita el warning de "VirtualizedLists should never be nested" ya que estás dentro de un ScrollView
+                  scrollEnabled={false}
                   contentContainerStyle={clientesPendientes.length ? styles.pendingListContent : styles.centerEmpty}
                   ListEmptyComponent={
                     <View style={styles.centerEmpty}>
@@ -547,8 +643,62 @@ export default function HomeScreen() {
               )}
             </View>
           </View>
+
+        ) : esMetre ? (
+          /* --- VISTA EXCLUSIVA METRE --- */
+          <View style={styles.adminMainContainer}>
+            {/* Solo 2 botones estilo Cuenta DNI, centrados */}
+            <View style={[styles.shortcutGrid, { justifyContent: 'center', gap: 40 }]}>
+              <View style={styles.shortcutItem}>
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => navigation.navigate('RegistroClienteMetre')}>
+                  <Ionicons name="person-add-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Registrar{'\n'}Cliente</Text>
+              </View>
+              <View style={styles.shortcutItem}>
+                <Pressable style={({pressed}) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]} onPress={() => setEscanerMesaVisible(true)}>
+                  <Ionicons name="qr-code-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Consultar{'\n'}Mesa</Text>
+              </View>
+            </View>
+
+            <View style={styles.pendingListWrapper}>
+              <View style={styles.pendingHeaderRow}>
+                <View style={styles.pendingTitleGroup}>
+                  <Text style={styles.pendingSectionTitle}>Lista de Espera</Text>
+                  <View style={styles.badgeCount}>
+                    <Text style={styles.badgeCountText}>{esperasMetre.length}</Text>
+                  </View>
+                </View>
+                <Pressable onPress={() => { setActualizandoEsperas(true); void cargarEsperasYMesas().finally(() => setActualizandoEsperas(false)); }}>
+                  <Ionicons name="reload" size={20} color={actualizandoEsperas ? '#B38A76' : '#FFF7ED'} />
+                </Pressable>
+              </View>
+              
+              {cargandoEsperas ? (
+                <View style={styles.centerEmpty}>
+                  <ActivityIndicator size="large" color="#F4A261" />
+                </View>
+              ) : (
+                <FlatList
+                  data={esperasMetre}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderEsperaMetre}
+                  scrollEnabled={false}
+                  contentContainerStyle={esperasMetre.length ? styles.pendingListContent : styles.centerEmpty}
+                  ListEmptyComponent={
+                    <View style={styles.centerEmpty}>
+                      <Ionicons name="checkmark-done-circle-outline" size={44} color="#F4A261" />
+                      <Text style={styles.emptyPendingText}>No hay clientes en espera en este momento.</Text>
+                    </View>
+                  }
+                />
+              )}
+            </View>
+          </View>
         ) : (
-          /* --- VISTA ORIGINAL PARA LOS DEMÁS ROLES --- */
+          /* --- VISTA PARA LOS DEMÁS ROLES --- */
           <>
             <View style={styles.sectionHeading}>
               <View>
@@ -569,8 +719,6 @@ export default function HomeScreen() {
                     !accion.disponible && styles.actionDisabled,
                     pressed && styles.actionPressed,
                   ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={accion.titulo}
                 >
                   <View style={[styles.actionIcon, { backgroundColor: `${accion.color}22` }]}>
                     <Ionicons name={accion.icono} size={25} color={accion.color} />
@@ -595,8 +743,8 @@ export default function HomeScreen() {
           <View style={styles.infoCopy}>
             <Text style={styles.infoTitle}>Experiencia Try Catcheros</Text>
             <Text style={styles.infoText}>
-              {esAdministrador
-                ? 'Gestioná tu restaurante de manera simple y ordenada.'
+              {esAdministrador || esMetre
+                ? 'Gestioná tu área de manera rápida y eficiente.'
                 : 'Estamos preparando nuevas herramientas para vos.'}
             </Text>
           </View>
@@ -605,7 +753,6 @@ export default function HomeScreen() {
         <Text style={styles.version}>Sesión activa · TFI 2026</Text>
       </ScrollView>
 
-      {/* Modal para el escáner de QR de mesa del personal */}
       {(esAdministrador || esMetre || esMozo) && (
         <QRScannerModal 
           visible={escanerMesaVisible} 
@@ -614,6 +761,50 @@ export default function HomeScreen() {
         />
       )}
 
+
+      {/* MODAL DE ASIGNACIÓN DE MESAS PARA METRE */}
+      {esMetre && (
+        <Modal
+          visible={mesaParaAsignar !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setMesaParaAsignar(null)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeading}>
+                <Ionicons name="grid-outline" size={22} color="#F4A261" />
+                <Text style={styles.modalTitle}>Asignar mesa</Text>
+              </View>
+              <Text style={styles.modalDescription}>
+                Elegí una mesa libre para este cliente.
+              </Text>
+              <FlatList
+                data={mesasLibres}
+                keyExtractor={(m) => m.id}
+                style={{ maxHeight: 300 }}
+                showsVerticalScrollIndicator={false}
+                renderItem={({item: mesa}) => (
+                  <Pressable
+                    style={({ pressed }) => [styles.mesaOption, pressed && styles.mesaOptionPressed]}
+                    onPress={() => confirmarAsignacion(mesa)}
+                  >
+                    <Text style={styles.mesaText}>Mesa {mesa.numero}</Text>
+                    <Ionicons name="chevron-forward" size={20} color="#F4A261" />
+                  </Pressable>
+                )}
+                ListEmptyComponent={<Text style={styles.modalDescription}>No hay mesas libres.</Text>}
+              />
+              <Pressable style={styles.cancelButton} onPress={() => setMesaParaAsignar(null)}>
+                <Text style={styles.cancelText}>Cancelar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+
+      
     </LinearGradient>
   );
 }
@@ -652,7 +843,8 @@ const styles = StyleSheet.create({
   version: { color: 'rgba(255,247,237,0.58)', fontSize: 11, marginTop: 27, textAlign: 'center' },
   /* --- ESTILOS EXCLUSIVOS DUEÑO/SUPERVISOR --- */
   adminMainContainer: { flex: 1, marginTop: 24 },
-  shortcutGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24, paddingHorizontal: 4 },
+  shortcutGridDueno: {flexDirection: 'row', justifyContent: 'space-between', marginBottom: 24, paddingHorizontal: 4},
+  shortcutGrid: { flexDirection: 'row', justifyContent: 'center', marginBottom: 24, paddingHorizontal: 4 , gap: 32,},
   shortcutItem: { alignItems: 'center', width: 75 },
   shortcutSquare: { width: 62, height: 62, borderRadius: 16, backgroundColor: 'rgba(26, 8, 5, 0.78)', borderWidth: 1.5, borderColor: 'rgba(244, 162, 97, 0.45)', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 4, marginBottom: 8 },
   shortcutSquarePressed: { opacity: 0.8, transform: [{ scale: 0.94 }] },
@@ -678,4 +870,15 @@ const styles = StyleSheet.create({
   btnRechazar: { backgroundColor: '#A9473B' },
   accionTexto: { color: '#FFF7ED', fontSize: 11, fontWeight: '700' },
   indicadorCli: { position: 'absolute', right: 4, top: 4 },
+  /* --- ESTILOS MODAL MESA METRE --- */
+  modalBackdrop: { alignItems: "center", backgroundColor: "rgba(0,0,0,0.72)", flex: 1, justifyContent: "center", padding: 24 },
+  modalCard: { backgroundColor: "#1A0804", borderColor: "#7A3D2C", borderRadius: 16, borderWidth: 1, maxWidth: 440, padding: 20, width: "100%" },
+  modalHeading: { alignItems: "center", flexDirection: "row", gap: 10, marginBottom: 5 },
+  modalTitle: { color: "#FFF7ED", fontSize: 20, fontWeight: "800" },
+  modalDescription: { color: "#D9B8A6", fontSize: 14, lineHeight: 20, marginBottom: 10 },
+  mesaOption: { alignItems: "center", backgroundColor: "#2E0C0A", borderColor: "#52261E", borderRadius: 10, borderWidth: 1, flexDirection: "row", justifyContent: "space-between", marginTop: 8, minHeight: 50, paddingHorizontal: 14 },
+  mesaOptionPressed: { backgroundColor: "#52261E" },
+  mesaText: { color: "#FFF7ED", fontSize: 15, fontWeight: "800" },
+  cancelButton: { alignSelf: "flex-end", marginTop: 10, minHeight: 40, justifyContent: "center", paddingHorizontal: 10 },
+  cancelText: { color: "#D9B8A6", fontSize: 14, fontWeight: "800" },
 });
