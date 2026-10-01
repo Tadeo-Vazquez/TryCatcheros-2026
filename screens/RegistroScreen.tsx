@@ -30,7 +30,7 @@ import {
 export default function RegistroScreen({ navigation }: any) {
   const { usuario } = useAuth();
   const esMetre = usuario?.perfil?.toLowerCase() === 'metre';
-
+// dsfadsa
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [dni, setDni] = useState('');
