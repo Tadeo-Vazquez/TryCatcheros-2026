@@ -16,6 +16,9 @@ export type AppStackParamList = {
   RegistroClienteMetre: undefined; 
   Menu: { numeroMesa?: string | undefined; editarPedidoId?: string };
   Pedidos: { pedidoId?: string; modoHistorial?: boolean } | undefined;
+  JuegoAhorcado: { pedidoId: string };
+  JuegoMemotest: { pedidoId: string };
+  JuegoAtrapaPedidos: { pedidoId: string };
   ConsultasMozo: undefined;
   ResultadosEncuestas: { tipoGrafico?: 'barras' | 'circular' | 'lineal' } | undefined;
 };

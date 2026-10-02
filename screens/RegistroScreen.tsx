@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Modal, Platform, StyleSheet, Text, TouchableOpacity, View, Vibration } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -61,6 +61,7 @@ export default function RegistroScreen({ navigation }: any) {
     if (!permission?.granted) {
       const res = await requestPermission();
       if (!res.granted) {
+        Vibration.vibrate(400);
         Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara.');
         return;
       }

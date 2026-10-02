@@ -107,6 +107,7 @@ export default function PedidosScreen() {
   const esMozo = perfil === 'mozo';
   const sectorPersonal = perfil === 'cantinero' ? 'bar' : perfil === 'cocinero' ? 'cocina' : null;
   const esCliente = perfil === 'cliente_registrado' || perfil === 'cliente_anonimo' || perfil === 'anonimo';
+  const esClienteRegistrado = perfil === 'cliente_registrado';
   const esHistorialCliente = esCliente && route.params?.modoHistorial === true;
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -630,6 +631,10 @@ export default function PedidosScreen() {
   const renderPedido = ({ item: pedido }: { item: Pedido }) => {
     const lineas = (pedido.items_pedido ?? []).filter((linea) => !sectorPersonal || linea.sector === sectorPersonal);
     const estado = pedido.estado;
+    const tieneDescuento = pedido.descuento_jugado && Number(pedido.descuento_porcentaje) > 0;
+    const totalConDescuento = tieneDescuento
+      ? Number(pedido.subtotal) * (100 - Number(pedido.descuento_porcentaje)) / 100
+      : Number(pedido.total_final);
 
     return (
       <View style={styles.pedido}>
@@ -649,6 +654,18 @@ export default function PedidosScreen() {
           <Text style={[styles.status, estado === 'rechazado' && styles.statusRejected]}>
             {etiquetaEstado[estado] ?? estado}
           </Text>
+        )}
+
+        {!sectorPersonal && pedido.descuento_jugado && (
+          <View style={styles.discountBanner}>
+            <Ionicons name="trophy-outline" size={18} color="#173F35" />
+            <View style={styles.discountCopy}>
+              <Text style={styles.discountTitle}>Descuento aplicado</Text>
+              <Text style={styles.discountDescription}>
+                Tenés un {pedido.descuento_porcentaje}% de descuento por ganar un juego.
+              </Text>
+            </View>
+          </View>
         )}
 
         {/* --- LISTA DE PRODUCTOS --- */}
@@ -681,8 +698,13 @@ export default function PedidosScreen() {
         {/* --- TOTAL (Oculto para sectores) --- */}
         {!sectorPersonal && (
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Total del pedido</Text>
-            <Text style={styles.totalValue}>{formatearPrecio(pedido.total_final)}</Text>
+            <View>
+              <Text style={styles.totalLabel}>{tieneDescuento ? 'Total con descuento' : 'Total del pedido'}</Text>
+              {tieneDescuento && (
+                <Text style={styles.originalTotal}>Subtotal: {formatearPrecio(pedido.subtotal)}</Text>
+              )}
+            </View>
+            <Text style={styles.totalValue}>{formatearPrecio(totalConDescuento)}</Text>
           </View>
         )}
 
@@ -801,7 +823,7 @@ export default function PedidosScreen() {
         )}
 
         {/* --- JUEGOS DEL CLIENTE (Solo cuando está comiendo) --- */}
-        {esCliente && ['confirmado', 'listo_para_entregar', 'entregado', 'recibido'].includes(estado) && (
+        {esClienteRegistrado && ['confirmado', 'listo_para_entregar', 'entregado', 'recibido'].includes(estado) && (
           <View style={styles.games}>
             <Text style={styles.gamesTitle}>Juegos</Text>
             <View style={styles.gameButtons}>
@@ -814,7 +836,11 @@ export default function PedidosScreen() {
                   key={juego.label}
                   accessibilityRole="button"
                   style={styles.gameButton}
-                  onPress={() => modalInformativo('Próximamente', 'Este juego estará disponible en una próxima versión.')}
+                  onPress={() => {
+                    if (juego.label === 'Fácil') navigation.navigate('JuegoAhorcado', { pedidoId: pedido.id });
+                    if (juego.label === 'Intermedio') navigation.navigate('JuegoMemotest', { pedidoId: pedido.id });
+                    if (juego.label === 'Difícil') navigation.navigate('JuegoAtrapaPedidos', { pedidoId: pedido.id });
+                  }}
                 >
                   <Ionicons name={juego.icon} size={20} color="#E9C46A" />
                   <Text style={styles.gameLabel}>{juego.label}</Text>
@@ -1312,6 +1338,10 @@ const styles = StyleSheet.create({
   cardDate: { color: '#C59D89', fontSize: 12, marginTop: 3 },
   status: { color: '#E9C46A', alignSelf: 'stretch', flexShrink: 1, fontSize: 12, fontWeight: '700', lineHeight: 17, marginTop: 8, textAlign: 'left' },
   statusRejected: { color: '#FF9B83' },
+  discountBanner: { alignItems: 'center', backgroundColor: '#9BE7A5', borderRadius: 9, flexDirection: 'row', gap: 9, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10 },
+  discountCopy: { flex: 1 },
+  discountTitle: { color: '#173F35', fontSize: 13, fontWeight: '900' },
+  discountDescription: { color: '#245B4B', fontSize: 12, marginTop: 2 },
   items: { borderTopColor: 'rgba(255,255,255,0.12)', borderTopWidth: 1, gap: 9, marginTop: 14, paddingTop: 12 },
   itemRow: { alignItems: 'center', flexDirection: 'row', gap: 8 },
   itemQuantity: { color: '#E9C46A', fontSize: 14, fontWeight: '800', minWidth: 26 },
@@ -1319,6 +1349,7 @@ const styles = StyleSheet.create({
   itemPrice: { color: '#E0C9B8', fontSize: 13 },
   totalRow: { alignItems: 'center', borderTopColor: 'rgba(255,255,255,0.12)', borderTopWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, paddingTop: 12 },
   totalLabel: { color: '#C59D89', fontSize: 13, fontWeight: '700' },
+  originalTotal: { color: '#C59D89', fontSize: 11, marginTop: 3, textDecorationLine: 'line-through' },
   totalValue: { color: '#FFF7ED', fontSize: 20, fontWeight: '900' },
   actions: { flexDirection: 'row', gap: 9, marginTop: 14 },
   actionButton: { alignItems: 'center', borderRadius: 8, flexDirection: 'row', gap: 7, justifyContent: 'center', minHeight: 46, paddingHorizontal: 12 },

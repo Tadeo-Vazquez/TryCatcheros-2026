@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, ScrollView, Image, Pressable, useWindowDimensio
 import { Ionicons } from '@expo/vector-icons';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import * as ImagePicker from 'expo-image-picker';
+import { File } from 'expo-file-system';
+import { decode } from 'base64-arraybuffer';
 import { LinearGradient } from 'expo-linear-gradient';
 import QRCode from 'react-native-qrcode-svg';
 import QRCodeGenerator from 'qrcode';
@@ -138,6 +140,13 @@ export default function GestionMesasScreen() {
   };
 
   const handleCrearMesa = async () => {
+    console.log('[Mesas] Iniciando creación de mesa', {
+      numero,
+      comensales,
+      tipo,
+      tieneFoto: Boolean(fotoUri),
+      fotoUri,
+    });
     const errNumero = validarNumeroMesa(numero);
     const errComensales = validarComensalesMesa(comensales);
     const errTipo = validarTipoMesa(tipo, TIPOS_MESA.map((t) => t.valor));
@@ -147,6 +156,7 @@ export default function GestionMesasScreen() {
     setErrors(nuevosErrores);
 
     if (Object.values(nuevosErrores).some((e) => e !== '')) {
+      console.log('[Mesas] Validación rechazada', nuevosErrores);
       mostrarModal('Campos Inválidos', 'Verifique los errores marcados antes de continuar.');
       return;
     }
@@ -162,26 +172,38 @@ export default function GestionMesasScreen() {
         .maybeSingle();
 
       if (existente) {
+        console.log('[Mesas] Número de mesa duplicado', { numero: numeroInt, id: existente.id });
         setErrors((prev) => ({ ...prev, numero: 'Este número de mesa ya está registrado.' }));
         mostrarModal('Mesa Repetida', `Ya existe una mesa con el número ${numeroInt}.`);
         return;
       }
 
       await withLoading('CREANDO MESA', async () => {
-        const respuestaFoto = await fetch(fotoUri!);
-        if (!respuestaFoto.ok) throw new Error('No se pudo leer la foto de la mesa.');
-        const contenido = await respuestaFoto.arrayBuffer();
+        console.log('[Mesas] Intentando leer foto', { fotoUri });
+        const archivoFoto = new File(fotoUri!);
+        const base64 = await archivoFoto.base64();
+        const contenido = decode(base64);
+        console.log('[Mesas] Foto leída correctamente', { bytes: contenido.byteLength });
         const filePath = `mesas/mesa_${Date.now()}.jpg`;
 
+        console.log('[Mesas] Subiendo foto al bucket MesasBucket', { filePath });
         const { error: storageError } = await supabase.storage
           .from('MesasBucket')
           .upload(filePath, contenido, { contentType: 'image/jpeg', upsert: false });
 
         if (storageError) throw storageError;
+        console.log('[Mesas] Foto subida correctamente', { filePath });
 
         const { data: urlData } = supabase.storage.from('MesasBucket').getPublicUrl(filePath);
+        console.log('[Mesas] URL pública de foto generada', { fotoUrl: urlData.publicUrl });
         const qrImagen = await subirQrMesa(numeroInt);
+        console.log('[Mesas] QR de mesa generado y subido', { qrImagen });
 
+        console.log('[Mesas] Insertando mesa en la base de datos', {
+          numero: numeroInt,
+          comensales: comensalesInt,
+          tipo,
+        });
         const { error: dbError } = await supabase.from('mesas').insert({
           numero: numeroInt,
           comensales: comensalesInt,
@@ -192,6 +214,7 @@ export default function GestionMesasScreen() {
         });
 
         if (dbError) throw dbError;
+  console.log('[Mesas] Mesa creada correctamente', { numero: numeroInt });
 
         const actualizadas = await cargarMesas();
         if (actualizadas) setMesas(actualizadas);
@@ -202,6 +225,14 @@ export default function GestionMesasScreen() {
         mostrarModal('Mesa Creada', 'La mesa fue dada de alta con éxito.');
       });
     } catch (err: any) {
+      console.error('[Mesas] Error durante la creación', {
+        mensaje: err?.message,
+        nombre: err?.name,
+        codigo: err?.code,
+        detalles: err?.details,
+        hint: err?.hint,
+        error: err,
+      });
       mostrarModal('Error al Guardar', err.message || 'No se pudo crear la mesa.');
     }
   };
