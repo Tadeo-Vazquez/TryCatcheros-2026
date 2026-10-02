@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Image, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Image, Modal, StyleSheet, Text, TouchableOpacity, View, Vibration } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -41,6 +41,7 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
     if (!permission?.granted) {
       const resultado = await requestPermission();
       if (!resultado.granted) {
+        Vibration.vibrate(400);
         Alert.alert('Permiso denegado', 'Se necesita acceso a la cámara para tomar la foto.');
         return;
       }
@@ -58,6 +59,7 @@ export default function RegistroAnonimoScreen({ navigation }: Props) {
         setMostrarCamara(false);
       }
     } catch (error) {
+      Vibration.vibrate(400);
       Alert.alert('No se pudo tomar la foto', 'Intenta nuevamente.');
     }
   };

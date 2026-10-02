@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import ConfettiCannon from 'react-native-confetti-cannon';
 
 import { modalService, type ModalConfig } from '@/services/modal';
 
@@ -27,15 +28,22 @@ export default function AppModal() {
     };
 
     const showCancel = config.showCancel ?? true;
+    const anchoPantalla = Dimensions.get('window').width;
 
     return (
         <Modal
             transparent
             animationType="fade"
             visible={!!config}
-            onRequestClose={handleCancel}
+            onRequestClose={config.dismissOnBackdropPress === false ? undefined : handleCancel}
         >
-            <Pressable style={styles.overlay} onPress={handleCancel}>
+            <Pressable
+                style={styles.overlay}
+                onPress={config.dismissOnBackdropPress === false ? undefined : handleCancel}
+            >
+                {config.showConfetti && (
+                    <ConfettiCannon count={180} origin={{ x: anchoPantalla / 2, y: 0 }} fadeOut />
+                )}
                 <Pressable style={styles.modalCard} onPress={() => { }} accessibilityRole="alert">
                     <View style={styles.iconBox}>
                         <Ionicons name="information-circle-outline" size={30} color="#E59E55" />

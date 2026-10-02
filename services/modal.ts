@@ -1,9 +1,14 @@
+import { Vibration } from 'react-native';
+
 export type ModalConfig = {
   title: string;
   message: string;
   confirmText?: string;
   cancelText?: string;
   showCancel?: boolean;
+  showConfetti?: boolean;
+  dismissOnBackdropPress?: boolean;
+  vibrate?: boolean;
   onConfirm?: () => void;
   onCancel?: () => void;
 };
@@ -34,6 +39,12 @@ export const modalService: ModalService = {
   show(config: ModalConfig) {
     currentConfig = config;
     notify();
+
+    const texto = `${config.title} ${config.message}`.toLowerCase();
+    const pareceError = /error|no se pudo|no pudieron|no encontramos|no hay|no existe|inv[aá]lid|denegad|duplicad|rechazad|fall[oó]|perdiste|quemaste|problema/.test(texto);
+    if (config.vibrate ?? pareceError) {
+      Vibration.vibrate(400);
+    }
   },
   hide() {
     currentConfig = null;

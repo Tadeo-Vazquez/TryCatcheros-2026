@@ -13,6 +13,9 @@ import RegistroScreen from '../screens/RegistroScreen';
 import ConsultasMozoScreen from '../screens/ConsultasMozoScreen';
 import PedidosScreen from '../screens/PedidosScreen';
 import ResultadosEncuestasScreen from '../screens/ResultadosEncuestasScreen';
+import Ahorcado from '../screens/Ahorcado';
+import MemoTest from '../screens/memoTest';
+import AtrapaPedidos from '../screens/AtrapaPedidos';
 
 const Stack = createNativeStackNavigator<AppStackParamList>();
 
@@ -36,6 +39,9 @@ export default function AppStack() {
       <Stack.Screen name="RegistroClienteMetre" component={RegistroScreen} />
       <Stack.Screen name="ConsultasMozo" component={ConsultasMozoScreen} />
       <Stack.Screen name="Pedidos" component={PedidosScreen} />
+      <Stack.Screen name="JuegoAhorcado" component={Ahorcado} />
+      <Stack.Screen name="JuegoMemotest" component={MemoTest} />
+      <Stack.Screen name="JuegoAtrapaPedidos" component={AtrapaPedidos} />
       <Stack.Screen name="ResultadosEncuestas" component={ResultadosEncuestasScreen} />
 
       {/* esta es la vista que debe desplegarse al escanear el QR de la mesa */}
