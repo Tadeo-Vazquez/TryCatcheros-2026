@@ -13,6 +13,7 @@ import { withLoading } from '../services/loadingHelper';
 import { enviarMailRegistroFinalizado } from '../services/email';
 import { notificarUsuario } from '../src/services/notifications';
 import QRScannerModal from '../components/QRScannerModal';
+import PedidosScreen from './PedidosScreen';
 
 type ClientePendiente = {
   id: string;
@@ -696,6 +697,29 @@ export default function HomeScreen() {
                 />
               )}
             </View>
+          </View>
+        ) : esCocinero || esCantinero ? (
+          <View style={styles.adminMainContainer}>
+            <View style={[styles.shortcutGrid, { justifyContent: 'flex-start' }]}>
+              <View style={styles.shortcutItem}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={esCantinero ? 'Agregar bebida' : 'Agregar comida'}
+                  style={({ pressed }) => [styles.shortcutSquare, pressed && styles.shortcutSquarePressed]}
+                  onPress={() => navigation.navigate('CargarProductos')}
+                >
+                  <Ionicons
+                    name={esCantinero ? 'wine-outline' : 'restaurant-outline'}
+                    size={28}
+                    color="#F4A261"
+                  />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>
+                  {esCantinero ? 'Agregar\nbebida' : 'Agregar\ncomida'}
+                </Text>
+              </View>
+            </View>
+            <PedidosScreen modoInicioSector />
           </View>
         ) : (
           /* --- VISTA PARA LOS DEMÁS ROLES --- */

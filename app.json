@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.trycatcheros.app",
-      "softwareKeyboardLayoutMode": "pan",
+      "softwareKeyboardLayoutMode": "resize",
       "predictiveBackGestureEnabled": false,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {

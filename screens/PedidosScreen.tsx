@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -12,6 +12,10 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -53,7 +57,12 @@ type ItemPedido = {
   producto?: { nombre: string } | null;
 };
 
-type EstadíaActual = { id: string; mesa_id: string; creado_en: string };
+type EstadíaActual = {
+  id: string;
+  mesa_id: string;
+  creado_en: string;
+  mesa?: { numero: number } | null;
+};
 
 type RespuestasEncuesta = {
   general: number;
@@ -99,7 +108,12 @@ const etiquetaEstado: Record<string, string> = {
   // listo: 'Listo para servir',
 };
 
-export default function PedidosScreen() {
+type PedidosScreenProps = {
+  modoInicioSector?: boolean;
+};
+
+export default function PedidosScreen({ modoInicioSector = false }: PedidosScreenProps) {
+  const { width: anchoPantalla } = useWindowDimensions();
   const { usuario } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const route = useRoute<RouteProp<AppStackParamList, 'Pedidos'>>();
@@ -113,6 +127,10 @@ export default function PedidosScreen() {
   const [cargando, setCargando] = useState(true);
   // const [actualizando, setActualizando] = useState(false);
   const [pedidoEnProceso, setPedidoEnProceso] = useState<string | null>(null);
+  const [itemEnProceso, setItemEnProceso] = useState<string | null>(null);
+  const [anchoCarrusel, setAnchoCarrusel] = useState(0);
+  const [indiceCarrusel, setIndiceCarrusel] = useState(0);
+  const anchoPaginaCarrusel = anchoCarrusel || Math.max(anchoPantalla - 76, 280);
   const [pedidoParaRechazar, setPedidoParaRechazar] = useState<Pedido | null>(null);
   const [motivoModificacion, setMotivoModificacion] = useState('');
   const [modalRechazoVisible, setModalRechazoVisible] = useState(false);
@@ -141,7 +159,7 @@ export default function PedidosScreen() {
 
     const { data: estadia, error: errorEstadia } = await supabase
       .from('lista_espera')
-      .select('id, mesa_id, creado_en')
+      .select('id, mesa_id, creado_en, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
       .eq('cliente_id', usuario.id)
       .eq('estado', 'asignado')
       .order('creado_en', { ascending: false })
@@ -155,7 +173,7 @@ export default function PedidosScreen() {
       return;
     }
 
-    const estadiaActiva = (estadia ?? null) as EstadíaActual | null;
+    const estadiaActiva = (estadia ?? null) as unknown as EstadíaActual | null;
     setEstadiaActual(estadiaActiva);
     const estadiaId = estadiaActiva?.id ?? null;
     setIdEstadia(estadiaId);
@@ -266,24 +284,40 @@ export default function PedidosScreen() {
 
 
 
+  useEffect(() => {
+    if (!modoInicioSector || !usuario?.id) return undefined;
+
+    void Promise.resolve().then(cargarPedidos);
+    const canal = supabase
+      .channel(`home_pedidos_${perfil}_${usuario.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, () => {
+        void cargarPedidos();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items_pedido' }, () => {
+        void cargarPedidos();
+      })
+      .subscribe();
+
+    return () => { void supabase.removeChannel(canal); };
+  }, [cargarPedidos, modoInicioSector, perfil, usuario]);
+
   useFocusEffect(useCallback(() => {
+    if (modoInicioSector) return undefined;
     void cargarPedidos();
     if (!usuario?.id) return undefined;
 
     const canal = supabase
       .channel(`pedidos_${perfil}_${usuario.id}`)
-      // MODIFICADO: Escucha cambios generales del pedido (ej. confirmado, entregado)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, () => {
         void cargarPedidos();
       })
-      // NUEVO: Escucha cambios individuales de los productos (ej. cuando la cocina marca "listo")
       .on('postgres_changes', { event: '*', schema: 'public', table: 'items_pedido' }, () => {
         void cargarPedidos();
       })
       .subscribe();
-      
+
     return () => { void supabase.removeChannel(canal); };
-  }, [cargarPedidos, perfil, usuario]));
+  }, [cargarPedidos, modoInicioSector, perfil, usuario]));
 
 
   const cambiarEstado = async (
@@ -373,37 +407,54 @@ export default function PedidosScreen() {
     }
   };
 
-// NUEVO BLOQUE: Lógica para que los TryCatcheros de cocina/bar marquen sus preparaciones
   const marcarItemListo = async (itemId: string, pedidoId: string) => {
-    try {
-      // 1. Actualiza solo el ítem presionado
-      await supabase.from('items_pedido').update({ estado: 'listo' }).eq('id', itemId);
+    if (itemEnProceso) return;
+    setItemEnProceso(itemId);
 
-      // 2. Consulta el estado de todos los ítems pertenecientes a este pedido
-      const { data: items } = await supabase
+    try {
+      const { error: errorActualizacion } = await supabase
+        .from('items_pedido')
+        .update({ estado: 'listo' })
+        .eq('id', itemId);
+      if (errorActualizacion) throw errorActualizacion;
+
+      const { data: items, error: errorItems } = await supabase
         .from('items_pedido')
         .select('estado')
         .eq('pedido_id', pedidoId);
+      if (errorItems) throw errorItems;
 
-      // 3. Verifica si absolutamente todos están listos
-      const todosListos = items?.every((item) => item.estado === 'listo');
+      const todosListos = Boolean(items?.length) && items.every((item) => item.estado === 'listo');
 
       if (todosListos) {
-        // 4. Si están listos, actualiza el estado general y lanza la Push Notification
-        await cambiarEstado({ id: pedidoId } as Pedido, 'listo_para_entregar');
-        
-        void notificarPerfiles(['mozo'], {
-          titulo: '¡Pedido completo!',
-          mensaje: 'Cocina y bar finalizaron. Listo para entregar a la mesa.',
-          datos: { tipo: 'pedido_listo', pedido_id: pedidoId },
-        });
+        const actualizado = await cambiarEstado({ id: pedidoId } as Pedido, 'listo_para_entregar');
+        if (actualizado) {
+          void notificarPerfiles(['mozo'], {
+            titulo: '¡Pedido completo!',
+            mensaje: 'Cocina y bar finalizaron. Listo para entregar a la mesa.',
+            datos: { tipo: 'pedido_listo', pedido_id: pedidoId },
+          }).catch((error: unknown) => console.warn('No se pudo notificar al mozo:', error));
+        }
       } else {
-        // 5. Si faltan productos, solo refresca la vista
-        await cargarPedidos(); 
+        await cargarPedidos();
       }
     } catch (error) {
       console.error('Error al marcar ítem como listo:', error);
+      modalInformativo('No se pudo confirmar la preparación', 'Actualizá la lista para verificar el estado y, si sigue pendiente, intentá nuevamente.');
+    } finally {
+      setItemEnProceso(null);
     }
+  };
+
+  const confirmarItemListo = (linea: ItemPedido, pedido: Pedido) => {
+    const nombreProducto = linea.producto?.nombre ?? 'Producto';
+    modalService.show({
+      title: '¿Preparación terminada?',
+      message: `Confirma que ${linea.cantidad}× ${nombreProducto} está listo.`,
+      confirmText: 'Sí, está listo',
+      cancelText: 'No, aún no',
+      onConfirm: () => void marcarItemListo(linea.id, pedido.id),
+    });
   };
 
 
@@ -682,15 +733,25 @@ export default function PedidosScreen() {
               {/* Botón para que Cocina/Bar marquen su producto como listo */}
 
 
-              {sectorPersonal && linea.estado !== 'listo' && (
+              {sectorPersonal && (linea.estado === 'listo' ? (
+                <View style={[styles.readyButton, styles.readyButtonCompleted]}>
+                  <Ionicons name="checkmark" size={16} color="#FFF7ED" />
+                  <Text style={[styles.readyButtonText, styles.readyButtonCompletedText]}>Realizado</Text>
+                </View>
+              ) : (
                 <Pressable
-                  style={styles.readyButton}
-                  onPress={() => void marcarItemListo(linea.id, pedido.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Finalizar preparación de ${linea.producto?.nombre ?? 'producto'}`}
+                  disabled={itemEnProceso === linea.id}
+                  style={[styles.readyButton, itemEnProceso === linea.id && styles.disabledButton]}
+                  onPress={() => confirmarItemListo(linea, pedido)}
                 >
-                  <Ionicons name="checkmark-outline" size={16} color="#FFF7ED" />
-                  <Text style={styles.readyButtonText}>Listo</Text>
+                  {itemEnProceso === linea.id
+                    ? <ActivityIndicator color="#24100B" size="small" />
+                    : <Ionicons name="time-outline" size={16} color="#24100B" />}
+                  <Text style={styles.readyButtonText}>Finalizar</Text>
                 </Pressable>
-              )}
+              ))}
             </View>
           ))}
         </View>
@@ -877,13 +938,25 @@ export default function PedidosScreen() {
     );
   };
 
+  const actualizarAnchoCarrusel = (event: LayoutChangeEvent) => {
+    setAnchoCarrusel(event.nativeEvent.layout.width);
+  };
+
+  const actualizarIndiceCarrusel = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const anchoPagina = event.nativeEvent.layoutMeasurement.width;
+    if (anchoPagina > 0) {
+      const nuevoIndice = Math.round(event.nativeEvent.contentOffset.x / anchoPagina);
+      setIndiceCarrusel((indiceActual) => indiceActual === nuevoIndice ? indiceActual : nuevoIndice);
+    }
+  };
+
   const titulo = esHistorialCliente ? 'Historial pedidos' : esMozo ? 'Pedidos por confirmar' : sectorPersonal ? `Pedidos · ${sectorPersonal}` : 'Mis pedidos';
   const textoVacio = esHistorialCliente
     ? 'Todavía no hay pedidos pagados.'
     : esMozo
     ? 'No hay pedidos esperando confirmación.'
     : sectorPersonal
-      ? 'No hay productos confirmados para preparar.'
+      ? 'No hay productos pendientes de preparación.'
       : esCliente
         ? 'No tenés pedidos activos. Los pedidos pagados están en Historial pedidos.'
       : 'Cuando envíes un pedido, vas a poder seguirlo desde acá.';
@@ -927,21 +1000,94 @@ export default function PedidosScreen() {
     pagoListoParaInformar;
 
   return (
-    <LinearGradient colors={['#A64B29', '#1A0804']} style={styles.container}>
-      <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Volver">
-          <Ionicons name="arrow-back" size={24} color="#FFF7ED" />
-        </Pressable>
-        <View style={styles.headerText}>
-          <Text style={styles.title}>{titulo}</Text>
-          <Text style={styles.subtitle}>{esMozo ? 'Pedidos, entrega de cuentas y confirmación de pagos.' : 'Actualización en tiempo real'}</Text>
+    <LinearGradient
+      colors={['#A64B29', '#1A0804']}
+      style={[styles.container, modoInicioSector && styles.embeddedContainer]}
+    >
+      {modoInicioSector ? (
+        <View style={styles.embeddedListWrapper}>
+          <View style={styles.embeddedHeader}>
+            <View style={styles.embeddedTitleGroup}>
+              <Text style={styles.embeddedHeaderTitle}>Pedidos pendientes</Text>
+              <View style={styles.embeddedCount}>
+                <Text style={styles.embeddedCountText}>{pedidosVisibles.length}</Text>
+              </View>
+            </View>
+            {pedidosVisibles.length > 0 && (
+              <Text style={styles.embeddedPageIndicator}>
+                {Math.min(indiceCarrusel, pedidosVisibles.length - 1) + 1} / {pedidosVisibles.length}
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Actualizar pedidos"
+              disabled={cargando}
+              onPress={() => {
+                setCargando(true);
+                void cargarPedidos();
+              }}
+            >
+              {cargando
+                ? <ActivityIndicator size="small" color="#F4A261" />
+                : <Ionicons name="reload" size={20} color="#FFF7ED" />}
+            </Pressable>
+          </View>
+          {cargando ? (
+            <View style={styles.embeddedEmptyState}>
+              <ActivityIndicator size="large" color="#F4A261" />
+            </View>
+          ) : pedidosVisibles.length ? (
+            <View style={styles.carouselViewport}>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                onLayout={actualizarAnchoCarrusel}
+                onScroll={actualizarIndiceCarrusel}
+                scrollEventThrottle={16}
+                style={{ width: anchoPaginaCarrusel }}
+              >
+                {pedidosVisibles.map((pedido) => (
+                  <View key={pedido.id} style={{ width: anchoPaginaCarrusel }}>
+                    {renderPedido({ item: pedido })}
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : (
+            <View style={styles.embeddedEmptyState}>
+              <Ionicons name="receipt-outline" size={42} color="#F4A261" />
+              <Text style={styles.emptyText}>{textoVacio}</Text>
+            </View>
+          )}
         </View>
-        {/* <Pressable onPress={() => { setActualizando(true); void cargarPedidos(); }} style={styles.refreshButton} accessibilityRole="button" accessibilityLabel="Actualizar pedidos">
-          <Ionicons name="refresh" size={21} color="#FFF7ED" />
-        </Pressable> */}
-      </View>
+      ) : (
+        <View style={styles.header}>
+          <Pressable onPress={() => navigation.goBack()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Volver">
+            <Ionicons name="arrow-back" size={24} color="#FFF7ED" />
+          </Pressable>
+          <View style={styles.headerText}>
+            <Text style={styles.title}>{titulo}</Text>
+            <Text style={styles.subtitle}>{esMozo ? 'Pedidos, entrega de cuentas y confirmación de pagos.' : 'Actualización en tiempo real'}</Text>
+          </View>
+          {esCliente && !esHistorialCliente && estadiaActual?.mesa?.numero !== undefined && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Consultar al mozo"
+              style={styles.chatButton}
+              onPress={() => {
+                const numeroMesa = estadiaActual?.mesa?.numero;
+                if (numeroMesa !== undefined) setMesaChat(numeroMesa);
+              }}
+            >
+              <Ionicons name="chatbubble-ellipses-outline" size={22} color="#FFF7ED" />
+            </Pressable>
+          )}
+        </View>
+      )}
 
-      {cargando ? <View style={styles.center}>
+      {!modoInicioSector && (cargando ? <View style={styles.center}>
         <ActivityIndicator size="large" color="#F4A261" />
       </View> : <FlatList
         data={pedidosVisibles}
@@ -953,7 +1099,7 @@ export default function PedidosScreen() {
           <Ionicons name="receipt-outline" size={48} color="#F4A261" />
           <Text style={styles.emptyText}>{textoVacio}</Text>
         </View>}
-      />}
+      />)}
 
       {mostrarBotonSolicitarCuenta && (
         <Pressable
@@ -1059,11 +1205,10 @@ export default function PedidosScreen() {
                     <Text style={styles.accountGrandTotalValue}>{formatearPrecio(totalCuenta)}</Text>
                   </View>
                 </View>
-                <Text style={styles.tipQrTitle}>Escaneá el QR correspondiente a tu propina</Text>
+                <Text style={styles.tipQrTitle}>Escanea el QR correspondiente a tu propina</Text>
                 <View style={styles.tipQrGrid}>
                   {porcentajesPropina.map((opcion) => (
                     <View key={opcion.porcentaje} style={styles.tipQrItem}>
-                      <QRCode value={`trycatcheros:propina:${opcion.porcentaje}`} size={62} />
                       <Text style={styles.tipQrLabel}>{opcion.etiqueta}</Text>
                       <Text style={styles.tipQrPercent}>{opcion.porcentaje}%</Text>
                     </View>
@@ -1318,15 +1463,26 @@ export default function PedidosScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  embeddedContainer: { flex: 0, flexGrow: 0, marginTop: 0, width: '100%' },
   header: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 18, paddingTop: 52, paddingBottom: 18 },
+  embeddedListWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, padding: 16 },
+  embeddedHeader: { alignItems: 'center', borderBottomColor: 'rgba(255,255,255,0.14)', borderBottomWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10 },
+  embeddedTitleGroup: { alignItems: 'center', flexDirection: 'row', gap: 9 },
+  embeddedHeaderTitle: { color: '#FFF7ED', fontSize: 18, fontWeight: '800' },
+  embeddedCount: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.2)', borderRadius: 12, height: 26, justifyContent: 'center', minWidth: 26, paddingHorizontal: 7 },
+  embeddedCountText: { color: '#F4A261', fontSize: 12, fontWeight: '900' },
+  embeddedPageIndicator: { color: '#C59D89', fontSize: 12, fontWeight: '700' },
+  carouselViewport: { width: '100%' },
   backButton: { alignItems: 'center', height: 42, justifyContent: 'center', width: 32 },
   headerText: { flex: 1 },
   title: { color: '#FFF7ED', fontSize: 22, fontWeight: '800' },
   subtitle: { color: '#E0C9B8', fontSize: 12, marginTop: 3 },
   refreshButton: { alignItems: 'center', height: 42, justifyContent: 'center', width: 42 },
+  chatButton: { alignItems: 'center', backgroundColor: '#6D3023', borderColor: 'rgba(255,247,237,0.24)', borderRadius: 10, borderWidth: 1, height: 42, justifyContent: 'center', width: 42 },
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   listContent: { gap: 12, paddingBottom: 124, paddingHorizontal: 16 },
   emptyList: { flexGrow: 1, padding: 20, paddingBottom: 124 },
+  embeddedEmptyState: { alignItems: 'center', gap: 10, justifyContent: 'center', minHeight: 120, paddingVertical: 16 },
   emptyState: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center' },
   emptyText: { color: '#FFF7ED', fontSize: 15, textAlign: 'center' },
   pedido: { backgroundColor: 'rgba(18,5,3,0.72)', borderColor: 'rgba(255,255,255,0.14)', borderRadius: 10, borderWidth: 1, padding: 15 },
@@ -1417,22 +1573,29 @@ const styles = StyleSheet.create({
   tipQrTitle: { color: '#FFF7ED', fontSize: 14, fontWeight: '800', marginTop: 16, textAlign: 'center' },
   tipQrGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginTop: 10 },
   tipQrItem: { alignItems: 'center', backgroundColor: '#FFF7ED', borderRadius: 8, minWidth: 92, padding: 7 },
-  tipQrLabel: { color: '#4C251B', fontSize: 10, fontWeight: '700', marginTop: 4, textAlign: 'center' },
+  tipQrLabel: { color: '#4C251B', fontSize: 10, fontWeight: '700', textAlign: 'center' },
   tipQrPercent: { color: '#4C251B', fontSize: 12, fontWeight: '900' },
   scanTipButton: { alignItems: 'center', backgroundColor: '#397A78', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 14, minHeight: 46, paddingHorizontal: 12 },
   submitAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', marginTop: 9, minHeight: 48, paddingHorizontal: 12 },
   readyButton: {
-    backgroundColor: '#39805C',
+    backgroundColor: '#E9C46A',
     borderRadius: 8,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    width: 112,
+    height: 38,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 4,
   },
+  readyButtonCompleted: {
+    backgroundColor: '#39805C',
+  },
   readyButtonText: {
-    color: '#FFF7ED',
+    color: '#24100B',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '900',
+  },
+  readyButtonCompletedText: {
+    color: '#FFF7ED',
   },
 });

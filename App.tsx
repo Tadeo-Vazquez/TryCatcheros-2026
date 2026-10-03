@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import AppSplashScreen from './components/AppSplashScreen';
 import AppModal from './components/AppModal';
+import IntroMusic from './components/IntroMusic';
 import LoadingProvider from './components/LoadingProvider';
 import AppNavigation from './navigation';
 import { AuthProvider } from './lib/context/AuthContext';
@@ -44,6 +45,7 @@ export default function App() {
   return (
     <AuthProvider>
       <SafeAreaProvider>
+        <IntroMusic />
         <StatusBar style="light" />
         {presentacionFinalizada ? (
           // Cuando termina la presentación, se muestra la navegación normal.

@@ -47,7 +47,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
     setErrorPassword(errPass);
 
     if (errMail || errPass) {
-      mostrarModal('Error al iniciar sesión', 'Por favor intente nuevamente');
+      mostrarModal('Error al iniciar sesión', 'Por favor intente nuevamente');    
       return;
     }
 

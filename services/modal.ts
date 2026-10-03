@@ -41,7 +41,8 @@ export const modalService: ModalService = {
     notify();
 
     const texto = `${config.title} ${config.message}`.toLowerCase();
-    const pareceError = /error|no se pudo|no pudieron|no encontramos|no hay|no existe|inv[aá]lid|denegad|duplicad|rechazad|fall[oó]|perdiste|quemaste|problema/.test(texto);
+    const pareceError =
+      /error|no se pudo|no pudieron|no encontramos|no se encontr[oó]|no corresponde|no hay|no existe|inv[aá]lid|denegad|duplicad|rechazad|fall[oó]|perdiste|quemaste|problema|falt[ae]|incomplet[oa]|requerid[oa]/.test(texto);
     if (config.vibrate ?? pareceError) {
       Vibration.vibrate(400);
     }
