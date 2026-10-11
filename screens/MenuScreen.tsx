@@ -242,7 +242,7 @@ export const MenuScreen = ({ route }: any) => {
         datos: { tipo: 'pedido_solicitado', pedido_id: pedidoId ?? '', mesa: String(numeroMesa) },
       }).catch((error: unknown) => console.warn('No se pudo notificar al mozo:', error));
       setDetallePedidoVisible(false);
-      navigation.replace('Pedidos', { pedidoId: pedidoId ?? undefined });
+      navigation.navigate('Inicio');
     } catch (error) {
       console.error('Error enviando pedido:', error);
       const detalle = error && typeof error === 'object' && 'message' in error

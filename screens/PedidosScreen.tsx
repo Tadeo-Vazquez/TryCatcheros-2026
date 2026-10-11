@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -80,6 +81,7 @@ const porcentajesPropina = [
   { porcentaje: 0, etiqueta: 'Malo' },
 ];
 const perfilesDeCierre = ['dueño', 'dueno', 'supervisor'];
+const tamanioPaginaHistorial = 3;
 
 const modalInformativo = (title: string, message: string) => modalService.show({
   title,
@@ -110,9 +112,13 @@ const etiquetaEstado: Record<string, string> = {
 
 type PedidosScreenProps = {
   modoInicioSector?: boolean;
+  modoInicioCliente?: boolean;
 };
 
-export default function PedidosScreen({ modoInicioSector = false }: PedidosScreenProps) {
+export default function PedidosScreen({
+  modoInicioSector = false,
+  modoInicioCliente = false,
+}: PedidosScreenProps) {
   const { width: anchoPantalla } = useWindowDimensions();
   const { usuario } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
@@ -125,9 +131,13 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
   const esHistorialCliente = esCliente && route.params?.modoHistorial === true;
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [paginaHistorial, setPaginaHistorial] = useState(0);
+  const [totalPedidosHistorial, setTotalPedidosHistorial] = useState(0);
   // const [actualizando, setActualizando] = useState(false);
   const [pedidoEnProceso, setPedidoEnProceso] = useState<string | null>(null);
   const [itemEnProceso, setItemEnProceso] = useState<string | null>(null);
+  const [juegosDesplegados, setJuegosDesplegados] = useState(true);
+  const [animacionJuegos] = useState(() => new Animated.Value(1));
   const [anchoCarrusel, setAnchoCarrusel] = useState(0);
   const [indiceCarrusel, setIndiceCarrusel] = useState(0);
   const anchoPaginaCarrusel = anchoCarrusel || Math.max(anchoPantalla - 76, 280);
@@ -137,6 +147,8 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
   const [mesaChat, setMesaChat] = useState<number | null>(null);
   const [idEstadia, setIdEstadia] = useState<string | null>(null);
   const [encuestaRespondida, setEncuestaRespondida] = useState(false);
+  const [mostrarFeedbackEncuesta, setMostrarFeedbackEncuesta] = useState(false);
+  const [progresoEncuesta] = useState(() => new Animated.Value(0));
   const [encuestaVisible, setEncuestaVisible] = useState(false);
   const [comentarioEncuesta, setComentarioEncuesta] = useState('');
   const [enviandoEncuesta, setEnviandoEncuesta] = useState(false);
@@ -149,6 +161,31 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
   const [respuestasEncuesta, setRespuestasEncuesta] = useState<RespuestasEncuesta>({
     general: 0, comida: 0, atencion: 0, ambiente: 0, recomendacion: -1,
   });
+
+  useEffect(() => {
+    const animacion = Animated.timing(animacionJuegos, {
+      toValue: juegosDesplegados ? 1 : 0,
+      duration: 220,
+      useNativeDriver: false,
+    });
+    animacion.start();
+    return () => animacion.stop();
+  }, [animacionJuegos, juegosDesplegados]);
+
+  useEffect(() => () => progresoEncuesta.stopAnimation(), [progresoEncuesta]);
+
+  const mostrarEncuestaCompletada = () => {
+    setEncuestaRespondida(true);
+    setMostrarFeedbackEncuesta(true);
+    progresoEncuesta.setValue(0);
+    Animated.timing(progresoEncuesta, {
+      toValue: 1,
+      duration: 5000,
+      useNativeDriver: false,
+    }).start(({ finished }) => {
+      if (finished) setMostrarFeedbackEncuesta(false);
+    });
+  };
 
   const cargarEncuestaEstadia = useCallback(async () => {
     if (!usuario?.id || !esCliente) {
@@ -203,7 +240,10 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
 
     let consulta = supabase
       .from('pedidos')
-      .select('id, mesa_id, cliente_id, lista_espera_id, estado, subtotal, descuento_jugado, descuento_porcentaje, propina_porcentaje, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))')
+      .select(
+        'id, mesa_id, cliente_id, lista_espera_id, estado, subtotal, descuento_jugado, descuento_porcentaje, propina_porcentaje, total_final, created_at, mesa:mesas(numero), items_pedido(id, cantidad, precio_unitario, sector, estado, producto:productos(nombre))',
+        { count: esHistorialCliente ? 'exact' : undefined },
+      )
       .order('created_at', { ascending: false });
 
     if (esCliente) {
@@ -227,12 +267,29 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
       return;
     }
 
-    const { data, error } = await consulta.limit(50);
+    const tamanoPagina = esHistorialCliente ? tamanioPaginaHistorial : 50;
+    const inicioPagina = esHistorialCliente ? paginaHistorial * tamanoPagina : 0;
+    const { data, error, count } = await consulta.range(
+      inicioPagina,
+      inicioPagina + tamanoPagina - 1,
+    );
     if (error) {
       console.error('Error consultando pedidos:', error);
       modalInformativo('No se pudieron cargar los pedidos', 'Revisá la conexión e intentá actualizar.');
     } else {
+      if (esHistorialCliente) setTotalPedidosHistorial(count ?? 0);
       const cargados = (data ?? []) as unknown as Pedido[];
+      if (esHistorialCliente && !cargados.length && paginaHistorial > 0) {
+        const ultimaPagina = Math.max(
+          0,
+          Math.ceil((count ?? 0) / tamanioPaginaHistorial) - 1,
+        );
+        if (paginaHistorial > ultimaPagina) {
+          setPaginaHistorial(ultimaPagina);
+          setCargando(false);
+          return;
+        }
+      }
       setPedidos(sectorPersonal
         // NUEVO: Filtra el pedido para que desaparezca si ya no te quedan productos pendientes en tu sector
         ? cargados.filter((pedido) => 
@@ -243,7 +300,7 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
     if (esCliente) void cargarEncuestaEstadia();
     setCargando(false);
     // setActualizando(false);
-  }, [cargarEncuestaEstadia, esCliente, esHistorialCliente, esMozo, sectorPersonal, usuario]);
+  }, [cargarEncuestaEstadia, esCliente, esHistorialCliente, esMozo, paginaHistorial, sectorPersonal, usuario]);
 
   const pedidosVisibles = useMemo(() => {
     if (!esMozo) return pedidos;
@@ -281,11 +338,16 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
     return [...individuales, ...agrupados.values()]
       .sort((pedidoA, pedidoB) => pedidoB.created_at.localeCompare(pedidoA.created_at));
   }, [esMozo, pedidos]);
+  const pedidoInicioCliente = pedidos.find((pedido) =>
+    estadiaActual
+      ? pedido.lista_espera_id === estadiaActual.id
+      : true,
+  );
 
 
 
   useEffect(() => {
-    if (!modoInicioSector || !usuario?.id) return undefined;
+    if ((!modoInicioSector && !modoInicioCliente) || !usuario?.id) return undefined;
 
     void Promise.resolve().then(cargarPedidos);
     const canal = supabase
@@ -299,10 +361,10 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
       .subscribe();
 
     return () => { void supabase.removeChannel(canal); };
-  }, [cargarPedidos, modoInicioSector, perfil, usuario]);
+  }, [cargarPedidos, modoInicioCliente, modoInicioSector, perfil, usuario]);
 
   useFocusEffect(useCallback(() => {
-    if (modoInicioSector) return undefined;
+    if (modoInicioSector || modoInicioCliente) return undefined;
     void cargarPedidos();
     if (!usuario?.id) return undefined;
 
@@ -317,7 +379,7 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
       .subscribe();
 
     return () => { void supabase.removeChannel(canal); };
-  }, [cargarPedidos, modoInicioSector, perfil, usuario]));
+  }, [cargarPedidos, modoInicioCliente, modoInicioSector, perfil, usuario]));
 
 
   const cambiarEstado = async (
@@ -652,12 +714,12 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
       });
       if (error) throw error;
       if (!guardada) {
-        setEncuestaRespondida(true);
+        mostrarEncuestaCompletada();
         setEncuestaVisible(false);
         modalInformativo('Encuesta completada', 'Ya enviaste una respuesta durante esta visita.');
         return;
       }
-      setEncuestaRespondida(true);
+      mostrarEncuestaCompletada();
       setEncuestaVisible(false);
       setRespuestasEncuesta({ general: 0, comida: 0, atencion: 0, ambiente: 0, recomendacion: -1 });
       setComentarioEncuesta('');
@@ -886,49 +948,95 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
         {/* --- JUEGOS DEL CLIENTE (Solo cuando está comiendo) --- */}
         {esClienteRegistrado && ['confirmado', 'listo_para_entregar', 'entregado', 'recibido'].includes(estado) && (
           <View style={styles.games}>
-            <Text style={styles.gamesTitle}>Juegos</Text>
-            <View style={styles.gameButtons}>
-              {[
-                { label: 'Fácil', discount: '10%', icon: 'happy-outline' as const },
-                { label: 'Intermedio', discount: '15%', icon: 'game-controller-outline' as const },
-                { label: 'Difícil', discount: '20%', icon: 'trophy-outline' as const },
-              ].map((juego) => (
-                <Pressable
-                  key={juego.label}
-                  accessibilityRole="button"
-                  style={styles.gameButton}
-                  onPress={() => {
-                    if (juego.label === 'Fácil') navigation.navigate('JuegoAhorcado', { pedidoId: pedido.id });
-                    if (juego.label === 'Intermedio') navigation.navigate('JuegoMemotest', { pedidoId: pedido.id });
-                    if (juego.label === 'Difícil') navigation.navigate('JuegoAtrapaPedidos', { pedidoId: pedido.id });
-                  }}
-                >
-                  <Ionicons name={juego.icon} size={20} color="#E9C46A" />
-                  <Text style={styles.gameLabel}>{juego.label}</Text>
-                  <Text style={styles.gameDiscount}>{juego.discount} de descuento</Text>
-                </Pressable>
-              ))}
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={juegosDesplegados ? 'Ocultar juegos' : 'Mostrar juegos'}
+              accessibilityState={{ expanded: juegosDesplegados }}
+              style={styles.gamesHeader}
+              onPress={() => setJuegosDesplegados((desplegados) => !desplegados)}
+            >
+              <Text style={styles.gamesTitle}>Juegos</Text>
+              <Ionicons
+                name={juegosDesplegados ? 'chevron-up' : 'chevron-down'}
+                size={22}
+                color="#E9C46A"
+              />
+            </Pressable>
+            <Animated.View
+              pointerEvents={juegosDesplegados ? 'auto' : 'none'}
+              style={[
+                styles.gameButtonsAnimated,
+                {
+                  maxHeight: animacionJuegos.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, 110],
+                  }),
+                  opacity: animacionJuegos,
+                },
+              ]}
+            >
+              <View style={styles.gameButtons}>
+                {[
+                  { label: 'Fácil', discount: '10%', icon: 'happy-outline' as const },
+                  { label: 'Intermedio', discount: '15%', icon: 'game-controller-outline' as const },
+                  { label: 'Difícil', discount: '20%', icon: 'trophy-outline' as const },
+                ].map((juego) => (
+                  <Pressable
+                    key={juego.label}
+                    accessibilityRole="button"
+                    style={styles.gameButton}
+                    onPress={() => {
+                      if (juego.label === 'Fácil') navigation.navigate('JuegoAhorcado', { pedidoId: pedido.id });
+                      if (juego.label === 'Intermedio') navigation.navigate('JuegoMemotest', { pedidoId: pedido.id });
+                      if (juego.label === 'Difícil') navigation.navigate('JuegoAtrapaPedidos', { pedidoId: pedido.id });
+                    }}
+                  >
+                    <Ionicons name={juego.icon} size={20} color="#E9C46A" />
+                    <Text style={styles.gameLabel}>{juego.label}{"\n"}(- {juego.discount})</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </Animated.View>
           </View>
         )}
 
         {esCliente && estado === 'recibido' && (
           <View style={styles.stayActions}>
-            {idEstadia && (
+            {idEstadia && (!encuestaRespondida || mostrarFeedbackEncuesta) && (
               <Pressable
                 accessibilityRole="button"
-                style={[styles.stayActionButton, encuestaRespondida ? styles.surveyCompletedButton : styles.surveyButton]}
+                accessibilityState={{ disabled: encuestaRespondida }}
+                style={[
+                  styles.stayActionButton,
+                  encuestaRespondida ? styles.surveyCompletedButton : styles.surveyButton,
+                ]}
                 disabled={encuestaRespondida}
                 onPress={() => setEncuestaVisible(true)}
               >
-                <Ionicons
-                  name={encuestaRespondida ? 'checkmark-circle-outline' : 'chatbox-ellipses-outline'}
-                  size={19}
-                  color="#FFF7ED"
-                />
-                <Text style={styles.actionText}>
-                  {encuestaRespondida ? 'Encuesta completada' : 'Acceder a la encuesta'}
-                </Text>
+                {encuestaRespondida && (
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.surveyProgressFill,
+                      {
+                        width: progresoEncuesta.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ['0%', '100%'],
+                        }),
+                      },
+                    ]}
+                  />
+                )}
+                <View style={styles.stayActionContent}>
+                  <Ionicons
+                    name={encuestaRespondida ? 'checkmark-circle-outline' : 'chatbox-ellipses-outline'}
+                    size={19}
+                    color="#FFF7ED"
+                  />
+                  <Text style={styles.actionText}>
+                    {encuestaRespondida ? 'Encuesta completada' : 'Acceder a la encuesta'}
+                  </Text>
+                </View>
               </Pressable>
             )}
           </View>
@@ -999,12 +1107,85 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
     Boolean(pedidoCuentaEntregada) &&
     pagoListoParaInformar;
 
+  const contenidoIntegrado = modoInicioSector || modoInicioCliente;
+
   return (
-    <LinearGradient
-      colors={['#A64B29', '#1A0804']}
-      style={[styles.container, modoInicioSector && styles.embeddedContainer]}
+    <View
+      style={[
+        styles.container,
+        modoInicioSector && styles.embeddedContainer,
+        modoInicioCliente && styles.embeddedClientContainer,
+      ]}
     >
-      {modoInicioSector ? (
+      {!contenidoIntegrado && (
+        <LinearGradient
+          colors={['#A64B29', '#1A0804']}
+          style={styles.fullScreenGradient}
+        />
+      )}
+      {modoInicioCliente ? (
+        <View style={styles.embeddedClientWrapper}>
+          <View style={styles.embeddedHeader}>
+            <Text style={styles.embeddedHeaderTitle}>Mi pedido</Text>
+            {estadiaActual?.mesa?.numero !== undefined && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Consultar al mozo"
+                style={styles.chatButton}
+                onPress={() => setMesaChat(estadiaActual.mesa?.numero ?? null)}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={22} color="#FFF7ED" />
+              </Pressable>
+            )}
+          </View>
+          {cargando ? (
+            <View style={styles.embeddedEmptyState}>
+              <ActivityIndicator size="large" color="#F4A261" />
+            </View>
+          ) : pedidoInicioCliente ? (
+            <View style={styles.embeddedClientOrder}>
+              {renderPedido({ item: pedidoInicioCliente })}
+            </View>
+          ) : (
+            <View style={styles.embeddedEmptyState}>
+              <Ionicons name="receipt-outline" size={42} color="#F4A261" />
+              <Text style={styles.emptyText}>{textoVacio}</Text>
+            </View>
+          )}
+          {mostrarBotonSolicitarCuenta && (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.embeddedAccountButton}
+              disabled={Boolean(pedidoEnProceso)}
+              onPress={() => void abrirCuenta()}
+            >
+              {pedidoEnProceso
+                ? <ActivityIndicator color="#FFF7ED" />
+                : <>
+                  <Ionicons name="receipt-outline" size={20} color="#FFF7ED" />
+                  <Text style={styles.floatingAccountButtonText}>Solicitar cuenta</Text>
+                </>}
+            </Pressable>
+          )}
+          {mostrarBotonPagarCuenta && pedidoCuentaEntregada && (
+            <Pressable
+              accessibilityRole="button"
+              style={[styles.embeddedAccountButton, styles.embeddedPaymentButton]}
+              disabled={Boolean(pedidoEnProceso)}
+              onPress={() => confirmarInformarPago(pedidoCuentaEntregada)}
+            >
+              {pedidoEnProceso
+                ? <ActivityIndicator color="#FFF7ED" />
+                : <>
+                  <Ionicons name="card-outline" size={20} color="#FFF7ED" />
+                  <Text style={styles.floatingAccountButtonText}>
+                    Pagar cuenta · {formatearPrecio(totalCuentaEntregada)}
+                  </Text>
+                </>}
+            </Pressable>
+          )}
+        </View>
+      ) : modoInicioSector ? (
         <View style={styles.embeddedListWrapper}>
           <View style={styles.embeddedHeader}>
             <View style={styles.embeddedTitleGroup}>
@@ -1087,7 +1268,7 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
         </View>
       )}
 
-      {!modoInicioSector && (cargando ? <View style={styles.center}>
+      {!modoInicioSector && !modoInicioCliente && (cargando ? <View style={styles.center}>
         <ActivityIndicator size="large" color="#F4A261" />
       </View> : <FlatList
         data={pedidosVisibles}
@@ -1099,9 +1280,55 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
           <Ionicons name="receipt-outline" size={48} color="#F4A261" />
           <Text style={styles.emptyText}>{textoVacio}</Text>
         </View>}
+        ListFooterComponent={
+          esHistorialCliente && totalPedidosHistorial > 0 ? (
+            <View style={styles.pagination}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ver pedidos más recientes"
+                disabled={cargando || paginaHistorial === 0}
+                style={[
+                  styles.paginationButton,
+                  (cargando || paginaHistorial === 0) && styles.paginationButtonDisabled,
+                ]}
+                onPress={() => {
+                  setCargando(true);
+                  setPaginaHistorial((pagina) => Math.max(0, pagina - 1));
+                }}
+              >
+                <Ionicons name="chevron-back" size={18} color="#FFF7ED" />
+                <Text style={styles.paginationButtonText}>Más recientes</Text>
+              </Pressable>
+              <Text style={styles.paginationLabel}>
+                Página {paginaHistorial + 1} de {Math.ceil(totalPedidosHistorial / tamanioPaginaHistorial)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ver pedidos anteriores"
+                disabled={
+                  cargando ||
+                  paginaHistorial + 1 >= Math.ceil(totalPedidosHistorial / tamanioPaginaHistorial)
+                }
+                style={[
+                  styles.paginationButton,
+                  (cargando ||
+                    paginaHistorial + 1 >= Math.ceil(totalPedidosHistorial / tamanioPaginaHistorial)) &&
+                    styles.paginationButtonDisabled,
+                ]}
+                onPress={() => {
+                  setCargando(true);
+                  setPaginaHistorial((pagina) => pagina + 1);
+                }}
+              >
+                <Text style={styles.paginationButtonText}>Anteriores</Text>
+                <Ionicons name="chevron-forward" size={18} color="#FFF7ED" />
+              </Pressable>
+            </View>
+          ) : null
+        }
       />)}
 
-      {mostrarBotonSolicitarCuenta && (
+      {!modoInicioCliente && mostrarBotonSolicitarCuenta && (
         <Pressable
           accessibilityRole="button"
           style={styles.floatingAccountButton}
@@ -1117,7 +1344,7 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
         </Pressable>
       )}
 
-      {mostrarBotonPagarCuenta && pedidoCuentaEntregada && (
+      {!modoInicioCliente && mostrarBotonPagarCuenta && pedidoCuentaEntregada && (
         <Pressable
           accessibilityRole="button"
           style={[styles.floatingAccountButton, styles.floatingPaymentButton]}
@@ -1457,13 +1684,19 @@ export default function PedidosScreen({ modoInicioSector = false }: PedidosScree
         numeroMesa={mesaChat}
         onClose={() => setMesaChat(null)}
       />}
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  fullScreenGradient: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
   embeddedContainer: { flex: 0, flexGrow: 0, marginTop: 0, width: '100%' },
+  embeddedClientContainer: { flex: 0, flexBasis: 'auto', flexGrow: 0, flexShrink: 0, marginTop: 0, width: '100%' },
+  embeddedClientWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.48)', borderColor: 'rgba(244,162,97,0.38)', borderRadius: 22, borderWidth: 1, marginBottom: 12, padding: 15 },
+  embeddedClientOrder: { marginTop: 2 },
+  embeddedAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderColor: 'rgba(255,247,237,0.28)', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 9, justifyContent: 'center', marginTop: 12, minHeight: 50, paddingHorizontal: 16 },
+  embeddedPaymentButton: { backgroundColor: '#39805C' },
   header: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 18, paddingTop: 52, paddingBottom: 18 },
   embeddedListWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, padding: 16 },
   embeddedHeader: { alignItems: 'center', borderBottomColor: 'rgba(255,255,255,0.14)', borderBottomWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10 },
@@ -1482,6 +1715,11 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   listContent: { gap: 12, paddingBottom: 124, paddingHorizontal: 16 },
   emptyList: { flexGrow: 1, padding: 20, paddingBottom: 124 },
+  pagination: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingBottom: 24, paddingHorizontal: 16, paddingTop: 18 },
+  paginationButton: { alignItems: 'center', backgroundColor: '#6D3023', borderColor: 'rgba(255,247,237,0.2)', borderRadius: 9, borderWidth: 1, flexDirection: 'row', gap: 4, justifyContent: 'center', minHeight: 40, paddingHorizontal: 9 },
+  paginationButtonDisabled: { opacity: 0.45 },
+  paginationButtonText: { color: '#FFF7ED', fontSize: 11, fontWeight: '700' },
+  paginationLabel: { color: '#FFF7ED', fontSize: 12, fontWeight: '800', marginHorizontal: 6 },
   embeddedEmptyState: { alignItems: 'center', gap: 10, justifyContent: 'center', minHeight: 120, paddingVertical: 16 },
   emptyState: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center' },
   emptyText: { color: '#FFF7ED', fontSize: 15, textAlign: 'center' },
@@ -1532,18 +1770,22 @@ const styles = StyleSheet.create({
   sendReasonButton: { alignItems: 'center', backgroundColor: '#A4432F', borderRadius: 8, flex: 1.3, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 8 },
   disabledButton: { opacity: 0.5 },
   games: { borderTopColor: 'rgba(255,255,255,0.12)', borderTopWidth: 1, marginTop: 15, paddingTop: 12 },
-  gamesTitle: { color: '#FFF7ED', fontSize: 16, fontWeight: '800', marginBottom: 10 },
-  gameButtons: { flexDirection: 'row', gap: 8 },
+  gamesHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 30 },
+  gamesTitle: { color: '#FFF7ED', flex: 1, fontSize: 16, fontWeight: '800' },
+  gameButtonsAnimated: { overflow: 'hidden' },
+  gameButtons: { flexDirection: 'row', gap: 8, marginTop: 10 },
   gameButton: { alignItems: 'center', backgroundColor: '#29100A', borderColor: '#885A46', borderRadius: 8, borderWidth: 1, flex: 1, gap: 4, justifyContent: 'center', minHeight: 84, padding: 6 },
   gameLabel: { color: '#FFF7ED', fontSize: 12, fontWeight: '800', textAlign: 'center' },
   gameDiscount: { color: '#E9C46A', fontSize: 10, textAlign: 'center' },
   stayActions: { gap: 9, marginTop: 10 },
-  stayActionButton: { alignItems: 'center', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, paddingHorizontal: 12 },
+  stayActionButton: { alignItems: 'center', borderRadius: 8, flexDirection: 'row', gap: 8, justifyContent: 'center', minHeight: 46, overflow: 'hidden', paddingHorizontal: 12, position: 'relative' },
+  stayActionContent: { alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'center', zIndex: 1 },
+  surveyProgressFill: { backgroundColor: '#39805C', bottom: 0, left: 0, position: 'absolute', top: 0 },
   floatingAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderColor: 'rgba(255,247,237,0.28)', borderRadius: 10, borderWidth: 1, bottom: 20, elevation: 8, flexDirection: 'row', gap: 9, justifyContent: 'center', left: 18, minHeight: 54, paddingHorizontal: 16, position: 'absolute', right: 18, shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.3, shadowRadius: 6 },
   floatingPaymentButton: { backgroundColor: '#39805C' },
   floatingAccountButtonText: { color: '#FFF7ED', fontSize: 15, fontWeight: '900' },
   surveyButton: { backgroundColor: '#397A78' },
-  surveyCompletedButton: { backgroundColor: '#39805C', opacity: 0.8 },
+  surveyCompletedButton: { backgroundColor: '#397A78' },
   surveyModal: { backgroundColor: '#24100B', borderColor: 'rgba(244,162,97,0.45)', borderRadius: 14, borderWidth: 1, maxWidth: 480, padding: 18, width: '100%' },
   ratingButtons: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, paddingHorizontal: 8 },
   submitSurveyButton: { marginTop: 18 },

@@ -141,7 +141,7 @@ export default function ListaEsperaScreen() {
     };
   }, [cargar, esMetre, usuario?.id]));
 
-  const abrirEscaner = async () => {
+  const abrirEscaner = useCallback(async () => {
     if (!permission?.granted) {
       const resultado = await requestPermission();
       if (!resultado.granted) {
@@ -152,7 +152,7 @@ export default function ListaEsperaScreen() {
     setYaEscaneado(false);
     setTipoEscaneo("entrada");
     setEscaneando(true);
-  };
+  }, [permission?.granted, requestPermission]);
 
   const abrirEscanerMesa = useCallback(async () => {
     if (!usuario?.id) return;
