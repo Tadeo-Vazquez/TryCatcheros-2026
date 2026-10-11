@@ -743,32 +743,7 @@ export default function HomeScreen() {
             },
           ]
         : esMozo
-          ? [
-              {
-                titulo: "Consultas de clientes",
-                descripcion: "Responder mensajes y llamados de mesas",
-                icono: "chatbubbles-outline",
-                color: "#F4A261",
-                onPress: () => navigation.navigate("ConsultasMozo"),
-                disponible: true,
-              },
-              {
-                titulo: "Pedidos por confirmar",
-                descripcion: "Gestioná pedidos, entrega de cuentas y pagos",
-                icono: "receipt-outline",
-                color: "#E9C46A",
-                onPress: () => navigation.navigate("Pedidos"),
-                disponible: true,
-              },
-              {
-                titulo: "Consultar Mesa",
-                descripcion: "Escaneá el QR para ver la información de la mesa",
-                icono: "qr-code-outline",
-                color: "#885A46",
-                onPress: () => setEscanerMesaVisible(true),
-                disponible: true,
-              },
-            ]
+          ? []
           : esCliente
             ? []
             : [
@@ -1129,6 +1104,40 @@ export default function HomeScreen() {
               </View>
             </View>
             <PedidosScreen modoInicioSector />
+          </View>
+        ) : esMozo ? (
+          <View style={styles.adminMainContainer}>
+            <View style={styles.shortcutGrid}>
+              <View style={styles.shortcutItem}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Consultas de clientes"
+                  style={({ pressed }) => [
+                    styles.shortcutSquare,
+                    pressed && styles.shortcutSquarePressed,
+                  ]}
+                  onPress={() => navigation.navigate("ConsultasMozo")}
+                >
+                  <Ionicons name="chatbubbles-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Consultas de{"\n"}clientes</Text>
+              </View>
+              <View style={styles.shortcutItem}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Consultar mesa"
+                  style={({ pressed }) => [
+                    styles.shortcutSquare,
+                    pressed && styles.shortcutSquarePressed,
+                  ]}
+                  onPress={() => setEscanerMesaVisible(true)}
+                >
+                  <Ionicons name="qr-code-outline" size={28} color="#F4A261" />
+                </Pressable>
+                <Text style={styles.shortcutLabel}>Consultar{"\n"}mesa</Text>
+              </View>
+            </View>
+            <PedidosScreen modoInicioMozo />
           </View>
         ) : esCliente ? (
           <>

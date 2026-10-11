@@ -65,6 +65,12 @@ type EstadíaActual = {
   mesa?: { numero: number } | null;
 };
 
+type GrupoPedidosMesa = {
+  clave: string;
+  numeroMesa: number | null;
+  pedidos: Pedido[];
+};
+
 type RespuestasEncuesta = {
   general: number;
   comida: number;
@@ -113,11 +119,13 @@ const etiquetaEstado: Record<string, string> = {
 type PedidosScreenProps = {
   modoInicioSector?: boolean;
   modoInicioCliente?: boolean;
+  modoInicioMozo?: boolean;
 };
 
 export default function PedidosScreen({
   modoInicioSector = false,
   modoInicioCliente = false,
+  modoInicioMozo = false,
 }: PedidosScreenProps) {
   const { width: anchoPantalla } = useWindowDimensions();
   const { usuario } = useAuth();
@@ -338,6 +346,24 @@ export default function PedidosScreen({
     return [...individuales, ...agrupados.values()]
       .sort((pedidoA, pedidoB) => pedidoB.created_at.localeCompare(pedidoA.created_at));
   }, [esMozo, pedidos]);
+  const gruposPedidosMesa = useMemo<GrupoPedidosMesa[]>(() => {
+    const grupos = new Map<string, GrupoPedidosMesa>();
+    pedidosVisibles.forEach((pedido) => {
+      const numeroMesa = pedido.mesa?.numero ?? null;
+      const clave = numeroMesa === null ? pedido.mesa_id : String(numeroMesa);
+      const grupo = grupos.get(clave);
+      if (grupo) {
+        grupo.pedidos.push(pedido);
+      } else {
+        grupos.set(clave, { clave, numeroMesa, pedidos: [pedido] });
+      }
+    });
+    return [...grupos.values()].sort((grupoA, grupoB) => {
+      const fechaA = grupoA.pedidos[0]?.created_at ?? '';
+      const fechaB = grupoB.pedidos[0]?.created_at ?? '';
+      return fechaB.localeCompare(fechaA);
+    });
+  }, [pedidosVisibles]);
   const pedidoInicioCliente = pedidos.find((pedido) =>
     estadiaActual
       ? pedido.lista_espera_id === estadiaActual.id
@@ -347,7 +373,7 @@ export default function PedidosScreen({
 
 
   useEffect(() => {
-    if ((!modoInicioSector && !modoInicioCliente) || !usuario?.id) return undefined;
+    if ((!modoInicioSector && !modoInicioCliente && !modoInicioMozo) || !usuario?.id) return undefined;
 
     void Promise.resolve().then(cargarPedidos);
     const canal = supabase
@@ -361,10 +387,10 @@ export default function PedidosScreen({
       .subscribe();
 
     return () => { void supabase.removeChannel(canal); };
-  }, [cargarPedidos, modoInicioCliente, modoInicioSector, perfil, usuario]);
+  }, [cargarPedidos, modoInicioCliente, modoInicioMozo, modoInicioSector, perfil, usuario]);
 
   useFocusEffect(useCallback(() => {
-    if (modoInicioSector || modoInicioCliente) return undefined;
+    if (modoInicioSector || modoInicioCliente || modoInicioMozo) return undefined;
     void cargarPedidos();
     if (!usuario?.id) return undefined;
 
@@ -379,7 +405,7 @@ export default function PedidosScreen({
       .subscribe();
 
     return () => { void supabase.removeChannel(canal); };
-  }, [cargarPedidos, modoInicioCliente, modoInicioSector, perfil, usuario]));
+  }, [cargarPedidos, modoInicioCliente, modoInicioMozo, modoInicioSector, perfil, usuario]));
 
 
   const cambiarEstado = async (
@@ -1107,7 +1133,7 @@ export default function PedidosScreen({
     Boolean(pedidoCuentaEntregada) &&
     pagoListoParaInformar;
 
-  const contenidoIntegrado = modoInicioSector || modoInicioCliente;
+  const contenidoIntegrado = modoInicioSector || modoInicioCliente || modoInicioMozo;
 
   return (
     <View
@@ -1115,6 +1141,7 @@ export default function PedidosScreen({
         styles.container,
         modoInicioSector && styles.embeddedContainer,
         modoInicioCliente && styles.embeddedClientContainer,
+        modoInicioMozo && styles.embeddedContainer,
       ]}
     >
       {!contenidoIntegrado && (
@@ -1183,6 +1210,79 @@ export default function PedidosScreen({
                   </Text>
                 </>}
             </Pressable>
+          )}
+        </View>
+      ) : modoInicioMozo ? (
+        <View style={styles.embeddedWaiterWrapper}>
+          <View style={styles.embeddedHeader}>
+            <View style={styles.embeddedTitleGroup}>
+              <Text style={styles.embeddedHeaderTitle}>Pedidos activos</Text>
+              <View style={styles.embeddedCount}>
+                <Text style={styles.embeddedCountText}>{pedidosVisibles.length}</Text>
+              </View>
+            </View>
+            {gruposPedidosMesa.length > 0 && (
+              <Text style={styles.embeddedPageIndicator}>
+                {Math.min(indiceCarrusel, gruposPedidosMesa.length - 1) + 1} / {gruposPedidosMesa.length}
+              </Text>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Actualizar pedidos activos"
+              disabled={cargando}
+              onPress={() => {
+                setCargando(true);
+                void cargarPedidos();
+              }}
+            >
+              {cargando
+                ? <ActivityIndicator size="small" color="#F4A261" />
+                : <Ionicons name="reload" size={20} color="#FFF7ED" />}
+            </Pressable>
+          </View>
+          {cargando ? (
+            <View style={styles.embeddedEmptyState}>
+              <ActivityIndicator size="large" color="#F4A261" />
+            </View>
+          ) : gruposPedidosMesa.length ? (
+            <View style={styles.carouselViewport}>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                decelerationRate="fast"
+                showsHorizontalScrollIndicator={false}
+                onLayout={actualizarAnchoCarrusel}
+                onScroll={actualizarIndiceCarrusel}
+                scrollEventThrottle={16}
+                style={{ width: anchoPaginaCarrusel }}
+              >
+                {gruposPedidosMesa.map((grupo) => (
+                  <View key={grupo.clave} style={[styles.waiterMesaPage, { width: anchoPaginaCarrusel }]}>
+                    <View style={styles.waiterMesaHeader}>
+                      <Ionicons name="restaurant-outline" size={19} color="#F4A261" />
+                      <Text style={styles.waiterMesaTitle}>
+                        Mesa {grupo.numeroMesa ?? '—'}
+                      </Text>
+                      <Text style={styles.waiterMesaCount}>
+                        {grupo.pedidos.length} {grupo.pedidos.length === 1 ? 'pedido' : 'pedidos'}
+                      </Text>
+                    </View>
+                    <View style={styles.waiterMesaOrders}>
+                      {grupo.pedidos.map((pedido) => (
+                        <View key={pedido.id} style={styles.waiterOrderSpacing}>
+                          {renderPedido({ item: pedido })}
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : (
+            <View style={styles.embeddedEmptyState}>
+              <Ionicons name="receipt-outline" size={42} color="#F4A261" />
+              <Text style={styles.emptyText}>No hay pedidos activos.</Text>
+            </View>
           )}
         </View>
       ) : modoInicioSector ? (
@@ -1692,6 +1792,13 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   fullScreenGradient: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
   embeddedContainer: { flex: 0, flexGrow: 0, marginTop: 0, width: '100%' },
+  embeddedWaiterWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, padding: 16 },
+  waiterMesaPage: { paddingHorizontal: 2 },
+  waiterMesaHeader: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.12)', borderRadius: 10, flexDirection: 'row', gap: 8, marginBottom: 10, paddingHorizontal: 11, paddingVertical: 9 },
+  waiterMesaTitle: { color: '#FFF7ED', flex: 1, fontSize: 15, fontWeight: '900' },
+  waiterMesaCount: { color: '#D9B8A6', fontSize: 11, fontWeight: '700' },
+  waiterMesaOrders: { gap: 10 },
+  waiterOrderSpacing: { width: '100%' },
   embeddedClientContainer: { flex: 0, flexBasis: 'auto', flexGrow: 0, flexShrink: 0, marginTop: 0, width: '100%' },
   embeddedClientWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.48)', borderColor: 'rgba(244,162,97,0.38)', borderRadius: 22, borderWidth: 1, marginBottom: 12, padding: 15 },
   embeddedClientOrder: { marginTop: 2 },
