@@ -10,8 +10,8 @@ import {
   Platform,
   ActivityIndicator,
   Keyboard,
+  KeyboardAvoidingView,
   Pressable,
-  type LayoutChangeEvent,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
@@ -45,9 +45,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
   const [cargando, setCargando] = useState(true);
   const [enviando, setEnviando] = useState(false);
 
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const [altoBaseOverlay, setAltoBaseOverlay] = useState(0);
-  const [altoActualOverlay, setAltoActualOverlay] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const flatListRef = useRef<FlatList>(null);
   const numMesa = Number(numeroMesa);
@@ -62,13 +60,9 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
-    const showSub = Keyboard.addListener(showEvent, (e) => {
-      setKeyboardHeight(e.endCoordinates.height);
-    });
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
 
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-    });
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
 
     return () => {
       showSub.remove();
@@ -81,31 +75,10 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
     if (visible) {
       desplazarAlFinal(true);
     }
-  }, [keyboardHeight, altoActualOverlay, visible, desplazarAlFinal]);
-
-  const handleOverlayLayout = (event: LayoutChangeEvent) => {
-    const nuevoAlto = event.nativeEvent.layout.height;
-    setAltoActualOverlay(nuevoAlto);
-    if (keyboardHeight === 0 || nuevoAlto > altoBaseOverlay) {
-      setAltoBaseOverlay(nuevoAlto);
-    }
-  };
-
-  // Si el sistema operativo ya achicó el contenedor nativamente (adjustResize),
-  // descontamos esa reducción para no duplicar el margen en ningún dispositivo.
-  const reduccionNativa =
-    altoBaseOverlay > 0 && altoActualOverlay > 0
-      ? Math.max(0, altoBaseOverlay - altoActualOverlay)
-      : 0;
-
-  const paddingTecladoDinamico =
-    keyboardHeight > 0 ? Math.max(0, keyboardHeight - reduccionNativa) : 0;
+  }, [keyboardVisible, visible, desplazarAlFinal]);
 
   useEffect(() => {
-    if (!visible) {
-      setKeyboardHeight(0);
-      return;
-    }
+    if (!visible) return;
 
     const cargarHistorial = async () => {
       setCargando(true);
@@ -251,25 +224,24 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
     }
   };
 
-  const paddingInferiorBarra =
-    keyboardHeight > 0 ? 10 : Math.max(insets.bottom, 12);
-
   return (
     <Modal
       visible={visible}
       animationType="slide"
       transparent
+      statusBarTranslucent={false}
+      navigationBarTranslucent={false}
       onRequestClose={onClose}
     >
-      <View
-        onLayout={handleOverlayLayout}
+      <KeyboardAvoidingView
         style={[
           styles.overlay,
           {
             paddingTop: Math.max(insets.top, 16),
-            paddingBottom: paddingTecladoDinamico,
           },
         ]}
+        behavior="padding"
+        enabled={Platform.OS === 'ios'}
       >
         {/* Fondo táctil para cerrar el modal */}
         <Pressable
@@ -281,7 +253,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
         />
 
         {/* Tarjeta del chat */}
-        <View style={[styles.sheetContainer, keyboardHeight > 0 && styles.sheetContainerKeyboard]}>
+        <View style={[styles.sheetContainer, keyboardVisible && styles.sheetContainerKeyboard]}>
           {/* Cabecera */}
           <View style={styles.header}>
             <View style={styles.indicatorBar} />
@@ -353,7 +325,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
           </View>
 
           {/* Barra de entrada de texto siempre visible arriba del teclado */}
-          <View style={[styles.inputBar, { paddingBottom: paddingInferiorBarra }]}>
+          <View style={styles.inputBar}>
             <TextInput
               style={styles.textInput}
               placeholder="Escribí tu consulta aquí..."
@@ -378,7 +350,7 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -515,6 +487,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingTop: 10,
+    paddingBottom: 0,
     backgroundColor: '#46120B',
     borderTopWidth: 1.5,
     borderTopColor: '#D95D39',
