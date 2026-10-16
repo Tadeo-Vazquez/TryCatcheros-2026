@@ -104,7 +104,7 @@ export default function ResultadosEncuestasScreen() {
           <Text style={styles.emptyText}>Todavía no hay encuestas respondidas.</Text>
         </View>
       ) : !tipoGrafico ? (
-        <ScrollView contentContainerStyle={styles.options}>
+        <ScrollView style={styles.optionsScroll} contentContainerStyle={styles.options}>
           {opciones.map((opcion) => (
             <Pressable
               key={opcion.tipo}
@@ -112,7 +112,7 @@ export default function ResultadosEncuestasScreen() {
               style={styles.option}
               onPress={() => navigation.push('ResultadosEncuestas', { tipoGrafico: opcion.tipo })}
             >
-              <View style={styles.optionIcon}><Ionicons name={opcion.icono} size={24} color="#FFF7ED" /></View>
+              <View style={styles.optionIcon}><Ionicons name={opcion.icono} size={30} color="#FFF7ED" /></View>
               <View style={styles.optionCopy}>
                 <Text style={styles.optionTitle}>{opcion.titulo}</Text>
                 <Text style={styles.optionDetail}>{opcion.detalle}</Text>
@@ -212,12 +212,13 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', flex: 1, justifyContent: 'center' },
   empty: { alignItems: 'center', flex: 1, gap: 12, justifyContent: 'center', padding: 24 },
   emptyText: { color: '#FFF7ED', fontSize: 15, textAlign: 'center' },
-  options: { gap: 12, padding: 16 },
-  option: { alignItems: 'center', backgroundColor: 'rgba(18,5,3,0.7)', borderColor: 'rgba(255,255,255,0.16)', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 12, minHeight: 78, padding: 14 },
-  optionIcon: { alignItems: 'center', backgroundColor: '#397A78', borderRadius: 8, height: 44, justifyContent: 'center', width: 44 },
+  optionsScroll: { flex: 1 },
+  options: { flexGrow: 1, gap: 12, padding: 16 },
+  option: { alignItems: 'center', backgroundColor: 'rgba(18,5,3,0.7)', borderColor: 'rgba(255,255,255,0.16)', borderRadius: 10, borderWidth: 1, flex: 1, flexDirection: 'row', gap: 16, minHeight: 78, padding: 20 },
+  optionIcon: { alignItems: 'center', backgroundColor: '#397A78', borderRadius: 10, height: 56, justifyContent: 'center', width: 56 },
   optionCopy: { flex: 1 },
-  optionTitle: { color: '#FFF7ED', fontSize: 16, fontWeight: '800' },
-  optionDetail: { color: '#E0C9B8', fontSize: 12, marginTop: 3 },
+  optionTitle: { color: '#FFF7ED', fontSize: 19, fontWeight: '800' },
+  optionDetail: { color: '#E0C9B8', fontSize: 14, marginTop: 5 },
   chartContent: { gap: 12, padding: 16, paddingBottom: 28 },
   chartPanel: { backgroundColor: 'rgba(18,5,3,0.72)', borderColor: 'rgba(255,255,255,0.16)', borderRadius: 10, borderWidth: 1, padding: 16 },
   chartTitle: { color: '#FFF7ED', fontSize: 16, fontWeight: '800', marginBottom: 18 },

@@ -101,6 +101,17 @@ export default function HomeScreen() {
   const [escanerClienteVisible, setEscanerClienteVisible] = useState(false);
   const [tipoEscaneoCliente, setTipoEscaneoCliente] = useState<"entrada" | "mesa">("entrada");
   const qrClienteProcesado = useRef(false);
+  const pasoCliente = tieneMesaAsignada ? 2 : tieneSolicitudPendiente ? 1 : 0;
+  const pasosCliente = [
+    "Escanear QR de entrada",
+    "Esperar asignación",
+    "Escanear QR de mesa",
+  ];
+  const mensajePasoCliente = [
+    "Escaneá el QR de entrada para sumarte a la lista de espera.",
+    "Ya estás en la lista. El metre te asignará una mesa.",
+    "Tu mesa ya está asignada. Escaneá su QR para abrir la carta.",
+  ][pasoCliente];
   const iniciales =
     `${usuario?.nombre?.charAt(0) || ""}${usuario?.apellido?.charAt(0) || ""}`.toUpperCase() ||
     "U";
@@ -119,7 +130,6 @@ export default function HomeScreen() {
     null,
   );
   const [cargandoEsperas, setCargandoEsperas] = useState(false);
-  const [actualizandoEsperas, setActualizandoEsperas] = useState(false);
 
   const cargarEsperasYMesas = useCallback(async () => {
     const [esperasRes, mesasRes] = await Promise.all([
@@ -838,7 +848,7 @@ export default function HomeScreen() {
               <Text style={styles.roleText}>{nombreRol}</Text>
             </View>
           </View>
-          {esCliente ? (
+          {esCliente && (
             <View style={styles.profileHistoryAction}>
               <Pressable
                 accessibilityRole="button"
@@ -855,8 +865,6 @@ export default function HomeScreen() {
               </Pressable>
               <Text style={styles.profileHistoryLabel}>Historial</Text>
             </View>
-          ) : (
-            <Ionicons name="chevron-forward" size={20} color="#B38A76" />
           )}
         </View>
 
@@ -917,6 +925,27 @@ export default function HomeScreen() {
                 <Text style={styles.shortcutLabel}>
                   Aceptados y{"\n"}Rechazados
                 </Text>
+              </View>
+            </View>
+
+            <View style={styles.metreSummary}>
+              <View style={styles.metreSummaryCard}>
+                <View style={styles.metreSummaryIcon}>
+                  <Ionicons name="time-outline" size={22} color="#F4A261" />
+                </View>
+                <View>
+                  <Text style={styles.metreSummaryCount}>{esperasMetre.length}</Text>
+                  <Text style={styles.metreSummaryLabel}>En espera</Text>
+                </View>
+              </View>
+              <View style={styles.metreSummaryCard}>
+                <View style={styles.metreSummaryIcon}>
+                  <Ionicons name="grid-outline" size={22} color="#65B6A8" />
+                </View>
+                <View>
+                  <Text style={styles.metreSummaryCount}>{mesasLibres.length}</Text>
+                  <Text style={styles.metreSummaryLabel}>Mesas libres</Text>
+                </View>
               </View>
             </View>
 
@@ -1032,20 +1061,10 @@ export default function HomeScreen() {
                     </Text>
                   </View>
                 </View>
-                <Pressable
-                  onPress={() => {
-                    setActualizandoEsperas(true);
-                    void cargarEsperasYMesas().finally(() =>
-                      setActualizandoEsperas(false),
-                    );
-                  }}
-                >
-                  <Ionicons
-                    name="reload"
-                    size={20}
-                    color={actualizandoEsperas ? "#B38A76" : "#FFF7ED"}
-                  />
-                </Pressable>
+                <View style={styles.metreRealtime}>
+                  <View style={styles.metreRealtimeDot} />
+                  <Text style={styles.metreRealtimeText}>En tiempo real</Text>
+                </View>
               </View>
 
               {cargandoEsperas ? (
@@ -1064,14 +1083,18 @@ export default function HomeScreen() {
                       : styles.centerEmpty
                   }
                   ListEmptyComponent={
-                    <View style={styles.centerEmpty}>
+                    <View style={styles.metreEmptyState}>
                       <Ionicons
                         name="checkmark-done-circle-outline"
-                        size={44}
+                        size={60}
                         color="#F4A261"
                       />
-                      <Text style={styles.emptyPendingText}>
-                        No hay clientes en espera en este momento.
+                      <Text style={styles.metreEmptyTitle}>Nada para hacer</Text>
+                      <Text style={styles.metreEmptyText}>
+                        No hay clientes esperando.{"\n"}
+                        {mesasLibres.length
+                          ? `Hay ${mesasLibres.length} ${mesasLibres.length === 1 ? "mesa libre" : "mesas libres"} para asignar.`
+                          : "No hay mesas libres para asignar en este momento."}
                       </Text>
                     </View>
                   }
@@ -1081,9 +1104,7 @@ export default function HomeScreen() {
           </View>
         ) : esCocinero || esCantinero ? (
           <View style={styles.adminMainContainer}>
-            <View
-              style={[styles.shortcutGrid, { justifyContent: "flex-start" }]}
-            >
+            <View style={styles.shortcutGrid}>
               <View style={styles.shortcutItem}>
                 <Pressable
                   accessibilityRole="button"
@@ -1148,6 +1169,7 @@ export default function HomeScreen() {
             {tienePedidoActivo ? (
               <PedidosScreen modoInicioCliente />
             ) : (
+            <>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
@@ -1224,6 +1246,55 @@ export default function HomeScreen() {
                 />
               ) : null}
             </Pressable>
+            {estadoClienteCargado && !tienePedidoActivo && (
+              <View style={styles.clientProgressCard}>
+                <Text style={styles.clientProgressTitle}>Progreso de ingreso</Text>
+                {pasosCliente.map((paso, indice) => {
+                  const completado = indice < pasoCliente;
+                  const actual = indice === pasoCliente;
+                  return (
+                    <View key={paso} style={styles.clientProgressStep}>
+                      <View style={styles.clientStepMarkerWrap}>
+                        {indice < pasosCliente.length - 1 && (
+                          <View
+                            style={[
+                              styles.clientStepConnector,
+                              indice < pasoCliente && styles.clientStepConnectorComplete,
+                            ]}
+                          />
+                        )}
+                        <Ionicons
+                          name={completado ? "checkmark-circle" : actual ? "radio-button-on" : "ellipse-outline"}
+                          size={26}
+                          color={completado || actual ? "#F4A261" : "rgba(255,247,237,0.42)"}
+                        />
+                      </View>
+                      <View style={styles.clientStepCopy}>
+                        <Text style={styles.clientStepEyebrow}>PASO {indice + 1}</Text>
+                        <Text
+                          style={[
+                            styles.clientStepTitle,
+                            actual && styles.clientStepTitleActive,
+                          ]}
+                        >
+                          {paso}
+                        </Text>
+                      </View>
+                      {actual && (
+                        <View style={styles.clientStepBadge}>
+                          <Text style={styles.clientStepBadgeText}>Ahora</Text>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+                <View style={styles.clientProgressMessage}>
+                  <Ionicons name="information-circle-outline" size={20} color="#F4A261" />
+                  <Text style={styles.clientProgressMessageText}>{mensajePasoCliente}</Text>
+                </View>
+              </View>
+            )}
+            </>
             )}
           </>
         ) : (
@@ -1486,6 +1557,78 @@ const styles = StyleSheet.create({
     maxWidth: 280,
     textAlign: "center",
   },
+  clientProgressCard: {
+    backgroundColor: "rgba(18,5,3,0.42)",
+    borderColor: "rgba(255,247,237,0.16)",
+    borderRadius: 20,
+    borderWidth: 1,
+    marginTop: 16,
+    padding: 18,
+  },
+  clientProgressTitle: {
+    color: "#FFF7ED",
+    fontSize: 18,
+    fontWeight: "800",
+    marginBottom: 12,
+  },
+  clientProgressStep: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    minHeight: 52,
+  },
+  clientStepMarkerWrap: {
+    alignItems: "center",
+    alignSelf: "stretch",
+    justifyContent: "flex-start",
+    paddingTop: 3,
+    width: 28,
+  },
+  clientStepConnector: {
+    backgroundColor: "rgba(255,247,237,0.22)",
+    height: 31,
+    left: 13,
+    position: "absolute",
+    top: 27,
+    width: 2,
+  },
+  clientStepConnectorComplete: { backgroundColor: "#F4A261" },
+  clientStepCopy: { flex: 1, paddingVertical: 5 },
+  clientStepEyebrow: {
+    color: "#D9F4E7",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+  },
+  clientStepTitle: {
+    color: "rgba(255,247,237,0.58)",
+    fontSize: 14,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  clientStepTitleActive: { color: "#FFF7ED", fontSize: 15 },
+  clientStepBadge: {
+    backgroundColor: "rgba(244,162,97,0.18)",
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  clientStepBadgeText: { color: "#F4A261", fontSize: 11, fontWeight: "800" },
+  clientProgressMessage: {
+    alignItems: "center",
+    backgroundColor: "rgba(244,162,97,0.1)",
+    borderRadius: 12,
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 12,
+    padding: 12,
+  },
+  clientProgressMessageText: {
+    color: "#FFF7ED",
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 18,
+  },
   actionCard: {
     alignItems: "center",
     backgroundColor: "rgba(18,5,3,0.3)",
@@ -1575,6 +1718,34 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 14,
   },
+  metreSummary: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 16,
+  },
+  metreSummaryCard: {
+    alignItems: "center",
+    backgroundColor: "rgba(18, 5, 3, 0.42)",
+    borderColor: "rgba(255, 255, 255, 0.16)",
+    borderRadius: 16,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: "row",
+    gap: 12,
+    minHeight: 82,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  metreSummaryIcon: {
+    alignItems: "center",
+    backgroundColor: "rgba(244,162,97,0.12)",
+    borderRadius: 12,
+    height: 42,
+    justifyContent: "center",
+    width: 42,
+  },
+  metreSummaryCount: { color: "#FFF7ED", fontSize: 22, fontWeight: "900" },
+  metreSummaryLabel: { color: "#D9F4E7", fontSize: 11, fontWeight: "700", marginTop: 2 },
   pendingListWrapper: {
     flex: 1,
     backgroundColor: "rgba(18, 5, 3, 0.42)",
@@ -1594,6 +1765,17 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255, 255, 255, 0.12)",
   },
   pendingTitleGroup: { flexDirection: "row", alignItems: "center", gap: 8 },
+  metreRealtime: {
+    alignItems: "center",
+    backgroundColor: "rgba(101,182,168,0.12)",
+    borderRadius: 12,
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  metreRealtimeDot: { backgroundColor: "#65B6A8", borderRadius: 4, height: 8, width: 8 },
+  metreRealtimeText: { color: "#BDE8DD", fontSize: 10, fontWeight: "800" },
   pendingSectionTitle: { color: "#FFF7ED", fontSize: 16, fontWeight: "800" },
   badgeCount: {
     backgroundColor: "#D95D39",
@@ -1614,6 +1796,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: "center",
     lineHeight: 18,
+  },
+  metreEmptyState: {
+    alignItems: "center",
+    flex: 1,
+    justifyContent: "center",
+    minHeight: 220,
+    padding: 20,
+  },
+  metreEmptyTitle: { color: "#FFF7ED", fontSize: 20, fontWeight: "900", marginTop: 12 },
+  metreEmptyText: {
+    color: "#D9F4E7",
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 7,
+    textAlign: "center",
   },
   pendingListContent: { gap: 10, paddingBottom: 8 },
   clienteCard: {

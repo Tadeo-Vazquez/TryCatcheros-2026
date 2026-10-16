@@ -203,7 +203,6 @@ export default function PedidosScreen({
       setEncuestaRespondida(false);
       return;
     }
-
     const { data: estadia, error: errorEstadia } = await supabase
       .from('lista_espera')
       .select('id, mesa_id, creado_en, mesa:mesas!lista_espera_mesa_id_fkey(numero)')
@@ -289,6 +288,7 @@ export default function PedidosScreen({
     } else {
       if (esHistorialCliente) setTotalPedidosHistorial(count ?? 0);
       const cargados = (data ?? []) as unknown as Pedido[];
+      const pedidosUnicos = [...new Map(cargados.map((pedido) => [pedido.id, pedido])).values()];
       if (esHistorialCliente && !cargados.length && paginaHistorial > 0) {
         const ultimaPagina = Math.max(
           0,
@@ -302,10 +302,10 @@ export default function PedidosScreen({
       }
       setPedidos(sectorPersonal
         // NUEVO: Filtra el pedido para que desaparezca si ya no te quedan productos pendientes en tu sector
-        ? cargados.filter((pedido) => 
+        ? pedidosUnicos.filter((pedido) =>
             pedido.items_pedido?.some((item) => item.sector === sectorPersonal && item.estado !== 'listo')
           )
-        : cargados);
+        : pedidosUnicos);
     }
     if (esCliente) void cargarEncuestaEstadia();
     setCargando(false);
@@ -798,7 +798,6 @@ export default function PedidosScreen({
             {etiquetaEstado[estado] ?? estado}
           </Text>
         )}
-
         {!sectorPersonal && pedido.descuento_jugado && (
           <View style={styles.discountBanner}>
             <Ionicons name="trophy-outline" size={18} color="#173F35" />
@@ -1230,19 +1229,6 @@ export default function PedidosScreen({
                 {Math.min(indiceCarrusel, gruposPedidosMesa.length - 1) + 1} / {gruposPedidosMesa.length}
               </Text>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Actualizar pedidos activos"
-              disabled={cargando}
-              onPress={() => {
-                setCargando(true);
-                void cargarPedidos();
-              }}
-            >
-              {cargando
-                ? <ActivityIndicator size="small" color="#F4A261" />
-                : <Ionicons name="reload" size={20} color="#FFF7ED" />}
-            </Pressable>
           </View>
           {cargando ? (
             <View style={styles.embeddedEmptyState}>
@@ -1283,9 +1269,18 @@ export default function PedidosScreen({
               </ScrollView>
             </View>
           ) : (
-            <View style={styles.embeddedEmptyState}>
-              <Ionicons name="receipt-outline" size={42} color="#F4A261" />
-              <Text style={styles.emptyText}>No hay pedidos activos.</Text>
+            <View style={styles.homeEmptyState}>
+              <View style={styles.homeEmptyIcon}>
+                <Ionicons name="receipt-outline" size={48} color="#F4A261" />
+              </View>
+              <Text style={styles.homeEmptyTitle}>Todo al día</Text>
+              <Text style={styles.homeEmptyText}>
+                Los pedidos nuevos aparecerán acá cuando los clientes los envíen.
+              </Text>
+              <View style={styles.homeEmptyLive}>
+                <View style={styles.liveStatusDot} />
+                <Text style={styles.homeEmptyLiveText}>La lista se actualiza en  tiempo real</Text>
+              </View>
             </View>
           )}
         </View>
@@ -1303,19 +1298,6 @@ export default function PedidosScreen({
                 {Math.min(indiceCarrusel, pedidosVisibles.length - 1) + 1} / {pedidosVisibles.length}
               </Text>
             )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Actualizar pedidos"
-              disabled={cargando}
-              onPress={() => {
-                setCargando(true);
-                void cargarPedidos();
-              }}
-            >
-              {cargando
-                ? <ActivityIndicator size="small" color="#F4A261" />
-                : <Ionicons name="reload" size={20} color="#FFF7ED" />}
-            </Pressable>
           </View>
           {cargando ? (
             <View style={styles.embeddedEmptyState}>
@@ -1341,9 +1323,24 @@ export default function PedidosScreen({
               </ScrollView>
             </View>
           ) : (
-            <View style={styles.embeddedEmptyState}>
-              <Ionicons name="receipt-outline" size={42} color="#F4A261" />
-              <Text style={styles.emptyText}>{textoVacio}</Text>
+            <View style={styles.homeEmptyState}>
+              <View style={styles.homeEmptyIcon}>
+                <Ionicons
+                  name={sectorPersonal === 'bar' ? 'wine-outline' : 'restaurant-outline'}
+                  size={48}
+                  color="#F4A261"
+                />
+              </View>
+              <Text style={styles.homeEmptyTitle}>Todo al día</Text>
+              <Text style={styles.homeEmptyText}>
+                {sectorPersonal === 'bar'
+                  ? 'Los pedidos de bebidas aparecerán acá cuando el mozo los confirme.'
+                  : 'Los pedidos de comida aparecerán acá cuando el mozo los confirme.'}
+              </Text>
+              <View style={styles.homeEmptyLive}>
+                <View style={styles.liveStatusDot} />
+                <Text style={styles.homeEmptyLiveText}>La lista se actualiza en tiempo real</Text>
+              </View>
             </View>
           )}
         </View>
@@ -1372,7 +1369,7 @@ export default function PedidosScreen({
         </View>
       )}
 
-      {!modoInicioSector && !modoInicioCliente && (cargando ? <View style={styles.center}>
+      {!contenidoIntegrado && (cargando ? <View style={styles.center}>
         <ActivityIndicator size="large" color="#F4A261" />
       </View> : <FlatList
         data={pedidosVisibles}
@@ -1796,7 +1793,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   fullScreenGradient: { bottom: 0, left: 0, position: 'absolute', right: 0, top: 0 },
   embeddedContainer: { flex: 0, flexGrow: 0, marginTop: 0, width: '100%' },
-  embeddedWaiterWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, padding: 16 },
+  embeddedWaiterWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, minHeight: 370, padding: 16 },
   waiterMesaPage: { paddingHorizontal: 2 },
   waiterMesaHeader: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.12)', borderRadius: 10, flexDirection: 'row', gap: 8, marginBottom: 10, paddingHorizontal: 11, paddingVertical: 9 },
   waiterMesaTitle: { color: '#FFF7ED', flex: 1, fontSize: 15, fontWeight: '900' },
@@ -1809,13 +1806,22 @@ const styles = StyleSheet.create({
   embeddedAccountButton: { alignItems: 'center', backgroundColor: '#A4432F', borderColor: 'rgba(255,247,237,0.28)', borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 9, justifyContent: 'center', marginTop: 12, minHeight: 50, paddingHorizontal: 16 },
   embeddedPaymentButton: { backgroundColor: '#39805C' },
   header: { alignItems: 'center', flexDirection: 'row', gap: 12, paddingHorizontal: 18, paddingTop: 52, paddingBottom: 18 },
-  embeddedListWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, padding: 16 },
+  embeddedListWrapper: { backgroundColor: 'rgba(18, 5, 3, 0.42)', borderColor: 'rgba(255, 255, 255, 0.16)', borderRadius: 20, borderWidth: 1, marginBottom: 20, minHeight: 370, padding: 16 },
   embeddedHeader: { alignItems: 'center', borderBottomColor: 'rgba(255,255,255,0.14)', borderBottomWidth: 1, flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12, paddingBottom: 10 },
   embeddedTitleGroup: { alignItems: 'center', flexDirection: 'row', gap: 9 },
   embeddedHeaderTitle: { color: '#FFF7ED', fontSize: 18, fontWeight: '800' },
   embeddedCount: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.2)', borderRadius: 12, height: 26, justifyContent: 'center', minWidth: 26, paddingHorizontal: 7 },
   embeddedCountText: { color: '#F4A261', fontSize: 12, fontWeight: '900' },
   embeddedPageIndicator: { color: '#C59D89', fontSize: 12, fontWeight: '700' },
+  liveStatus: { alignItems: 'center', backgroundColor: 'rgba(101,182,168,0.12)', borderRadius: 12, flexDirection: 'row', gap: 6, paddingHorizontal: 9, paddingVertical: 6 },
+  liveStatusDot: { backgroundColor: '#65B6A8', borderRadius: 4, height: 8, width: 8 },
+  liveStatusText: { color: '#BDE8DD', fontSize: 10, fontWeight: '800' },
+  homeEmptyState: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 285, paddingHorizontal: 14, paddingVertical: 24 },
+  homeEmptyIcon: { alignItems: 'center', backgroundColor: 'rgba(244,162,97,0.12)', borderColor: 'rgba(244,162,97,0.24)', borderRadius: 36, borderWidth: 1, height: 88, justifyContent: 'center', marginBottom: 18, width: 88 },
+  homeEmptyTitle: { color: '#FFF7ED', fontSize: 22, fontWeight: '900', textAlign: 'center' },
+  homeEmptyText: { color: '#E0C9B8', fontSize: 14, lineHeight: 21, marginTop: 8, maxWidth: 280, textAlign: 'center' },
+  homeEmptyLive: { alignItems: 'center', backgroundColor: 'rgba(101,182,168,0.12)', borderRadius: 14, flexDirection: 'row', gap: 8, marginTop: 22, paddingHorizontal: 13, paddingVertical: 9 },
+  homeEmptyLiveText: { color: '#BDE8DD', fontSize: 11, fontWeight: '700' },
   carouselViewport: { width: '100%' },
   backButton: { alignItems: 'center', height: 42, justifyContent: 'center', width: 32 },
   headerText: { flex: 1 },
