@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAudioPlayer } from 'expo-audio';
 
 interface MensajeChat {
   id: string;
@@ -40,6 +41,7 @@ interface ChatMozoModalProps {
 export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalProps) => {
   const insets = useSafeAreaInsets();
   const { usuario } = useAuth();
+  const mensajePlayer = useAudioPlayer(require('../assets/sonidos/mensaje.mp3'));
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
   const [nuevoMensaje, setNuevoMensaje] = useState('');
   const [cargando, setCargando] = useState(true);
@@ -115,6 +117,10 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
           filter: `mesa_numero=eq.${numMesa}`,
         },
         async (payload) => {
+          if (payload.new.emisor_id !== usuario?.id) {
+            mensajePlayer.seekTo(0);
+            mensajePlayer.play();
+          }
           const { data: userData } = await supabase
             .from('usuarios')
             .select('nombre, apellido, perfil')

@@ -13,6 +13,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { supabase } from '@/lib/supabase';
 import { ChatMozoModal } from '@/components/ChatMozoModal';
+import { useAudioPlayer } from 'expo-audio'; //
+import { useAuth } from '../lib/context/AuthContext';
 
 type ConversacionMesa = {
   mesa_numero: number;
@@ -23,10 +25,12 @@ type ConversacionMesa = {
 
 export default function ConsultasMozoScreen() {
   const navigation = useNavigation();
+  const { usuario } = useAuth();
   const [mesasConConsultas, setMesasConConsultas] = useState<ConversacionMesa[]>([]);
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
   const [mesaSeleccionada, setMesaSeleccionada] = useState<number | null>(null);
+  const mensajePlayer = useAudioPlayer(require('../assets/sonidos/mensaje.mp3'));
 
   const cargarConsultas = useCallback(async () => {
     // Obtenemos los mensajes ordenados descendentemente para agrupar por mesa
@@ -68,7 +72,11 @@ export default function ConsultasMozoScreen() {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'consultas_mozo' },
-        () => {
+        (payload) => {
+          if (payload.new.emisor_id !== usuario?.id) {
+            mensajePlayer.seekTo(0);
+            mensajePlayer.play();
+          }
           void cargarConsultas();
         }
       )
@@ -77,7 +85,7 @@ export default function ConsultasMozoScreen() {
     return () => {
       supabase.removeChannel(canal);
     };
-  }, [cargarConsultas]);
+  }, [cargarConsultas, mensajePlayer]);
 
   const recargar = async () => {
     setActualizando(true);

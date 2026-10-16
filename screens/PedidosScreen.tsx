@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useAudioPlayer } from 'expo-audio';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -141,6 +142,7 @@ export default function PedidosScreen({
   const [cargando, setCargando] = useState(true);
   const [paginaHistorial, setPaginaHistorial] = useState(0);
   const [totalPedidosHistorial, setTotalPedidosHistorial] = useState(0);
+  const pagoPlayer = useAudioPlayer(require('../assets/sonidos/sonido_pago.mp3'));
   // const [actualizando, setActualizando] = useState(false);
   const [pedidoEnProceso, setPedidoEnProceso] = useState<string | null>(null);
   const [itemEnProceso, setItemEnProceso] = useState<string | null>(null);
@@ -662,6 +664,8 @@ export default function PedidosScreen({
         p_cliente_id: usuario.id,
       });
       if (error) throw error;
+      pagoPlayer.seekTo(0);
+      pagoPlayer.play();
       void notificarPerfiles(['mozo', ...perfilesDeCierre], {
         titulo: `Pago informado · Mesa ${pedido.mesa?.numero ?? ''}`,
         mensaje: 'El cliente informó que pagó. Confirmá la recepción del pago.',

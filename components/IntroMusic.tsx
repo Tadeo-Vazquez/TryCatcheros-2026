@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 
 import { useAuth } from '../lib/context/AuthContext';
@@ -19,6 +20,17 @@ export default function IntroMusic() {
       player.play();
     }
   }, [autenticado, player]);
+
+  // Escucha el evento para pausar la música inmediatamente antes del cambio de estado
+  useEffect(() => {
+    const suscripcion = DeviceEventEmitter.addListener('silenciarIntro', () => {
+      player.pause();
+    });
+    
+    return () => {
+      suscripcion.remove();
+    };
+  }, [player]);
 
   return null;
 }

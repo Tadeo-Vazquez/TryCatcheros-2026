@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useAudioPlayer } from 'expo-audio';
 import {
   Image,
   Pressable,
@@ -77,6 +78,7 @@ export default function HomeScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<AppStackParamList>>();
   const perfil = usuario?.perfil?.trim().toLowerCase() || "";
+  const logoutPlayer = useAudioPlayer(require('../assets/sonidos/logout.mp3'));
   const nombreRol = nombresRol[perfil] || usuario?.perfil || "Usuario";
   const esAdministrador =
     perfil === "dueño" || perfil === "supervisor" || perfil === "dueno";
@@ -770,6 +772,8 @@ export default function HomeScreen() {
       confirmText: "Sí, cerrar sesión",
       cancelText: "Cancelar",
       onConfirm: async () => {
+        logoutPlayer.seekTo(0);
+        logoutPlayer.play();
         await withLoading("CERRANDO SESIÓN", async () => {
           await new Promise((resolve) => setTimeout(resolve, 700));
           cerrarSesion();

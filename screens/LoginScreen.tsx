@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, DeviceEventEmitter } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { AuthStackParamList } from '../navigation/types';
 import { useState } from 'react';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/context/AuthContext';
 import { modalService } from '@/services/modal';
 import { withLoading } from '@/services/loadingHelper';
 import { validarEmail, validarPassword } from '@/utils/validations';
+import { useAudioPlayer } from 'expo-audio';
 
 type LoginScreenProps = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
@@ -20,6 +21,7 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
   const [errorEmail, setErrorEmail] = useState('');
   const [errorPassword, setErrorPassword] = useState('');
   const { guardarUsuario } = useAuth();
+  const loginPlayer = useAudioPlayer(require('../assets/sonidos/login.mp3'));
 
   const mostrarModal = (titulo: string, mensaje: string) => {
     modalService.show({
@@ -86,6 +88,10 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             );
             return;
           }
+          DeviceEventEmitter.emit('silenciarIntro');
+          loginPlayer.seekTo(0);
+          loginPlayer.play();
+          await new Promise((resolve) => setTimeout(resolve, 1200));
 
           guardarUsuario(usuarioLogueado);
 
