@@ -146,14 +146,21 @@ export default function HomeScreen() {
         .eq("disponibilidad", "libre")
         .order("numero", { ascending: true }),
     ]);
-    if (!esperasRes.error)
+    if (esperasRes.error) {
+      console.error("Error consultando la lista de espera del home:", esperasRes.error);
+    } else {
       setEsperasMetre((esperasRes.data ?? []) as EsperaHome[]);
-    if (!mesasRes.error) setMesasLibres((mesasRes.data ?? []) as MesaLibre[]);
+    }
+    if (mesasRes.error) {
+      console.error("Error consultando las mesas libres del home:", mesasRes.error);
+    } else {
+      setMesasLibres((mesasRes.data ?? []) as MesaLibre[]);
+    }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      if (esMetre) {
+      if (esMetre || esAdministrador) {
         setCargandoEsperas(true);
         void cargarEsperasYMesas().finally(() => setCargandoEsperas(false));
         const canalMetre = supabase
@@ -173,7 +180,7 @@ export default function HomeScreen() {
           void supabase.removeChannel(canalMetre);
         };
       }
-    }, [esMetre, cargarEsperasYMesas]),
+    }, [esAdministrador, esMetre, cargarEsperasYMesas]),
   );
 
   const eliminarEspera = (espera: EsperaHome) => {

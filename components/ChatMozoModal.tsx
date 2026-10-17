@@ -7,7 +7,6 @@ import {
   FlatList,
   StyleSheet,
   Modal,
-  Platform,
   ActivityIndicator,
   Keyboard,
   KeyboardAvoidingView,
@@ -59,12 +58,8 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
   }, []);
 
   useEffect(() => {
-    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
-    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-
-    const showSub = Keyboard.addListener(showEvent, () => setKeyboardVisible(true));
-
-    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardVisible(false));
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
 
     return () => {
       showSub.remove();
@@ -244,10 +239,10 @@ export const ChatMozoModal = ({ visible, numeroMesa, onClose }: ChatMozoModalPro
           styles.overlay,
           {
             paddingTop: Math.max(insets.top, 16),
+            paddingBottom: keyboardVisible ? 0 : Math.max(insets.bottom, 12),
           },
         ]}
-        behavior="padding"
-        enabled={Platform.OS === 'ios'}
+        behavior="height"
       >
         {/* Fondo táctil para cerrar el modal */}
         <Pressable
